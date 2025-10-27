@@ -1,0 +1,458 @@
+with hdkh as
+    (
+      select
+        a.*,
+        cto.ten_dv cua_hang,
+        cphong.ten_dv phongbh,
+        huong_kn,
+        b.hdtb_id,
+        b.thuebao_id,
+        c.bdtb_id
+      from css.hd_khachhang partition for (28) a
+        join css.hd_thuebao partition for (28) b on b.hdkh_id = a.hdkh_id
+        left join css.bd_thuebao partition for (28) c on c.hdtb_id = b.hdtb_id
+        left join admin.donvi cto on cto.donvi_id = a.donvi_id
+        left join admin.donvi cphong on cphong.donvi_id = cto.donvi_cha_id
+        left join css.hdtb_mgwan partition for (28) d on d.hdtb_id = b.hdtb_id
+      where a.ngay_yc >= TO_DATE('01/09/2024', 'DD/MM/YYYY') and
+        a.ngay_yc < TO_DATE('27/09/2024', 'DD/MM/YYYY') + 1
+         and b.dichvuvt_id = 4  and a.loaihd_id = 1 
+    ),
+    gcbd as
+    (
+      select
+        a.BDTB_ID,
+        a.MUCCUOC_ID,
+        mc.tenmuc as tenmuc,
+        a.TOCDO_ID,
+        b.TOCDO,
+        b.MA_TD
+      from hdkh
+        join css.bdtb_adsl partition for (28) a on a.bdtb_id = hdkh.bdtb_id
+        join css.tocdo_adsl b on a.tocdo_id = b.tocdo_id
+        left join css.muccuoc mc on a.muccuoc_id = mc.muccuoc_id
+      union
+      select
+        a.BDTB_ID,
+        0 as MUCCUOC_ID,
+        '' tenmuc,
+        a.TOCDO_ID,
+        to_char(b.TOCDO),
+        null as ma_td
+      from hdkh
+        join css.bdtb_mgwan partition for (28) a on a.bdtb_id = hdkh.bdtb_id
+        join css.tocdo_kenh b on a.TOCDO_ID = b.TOCDO_ID
+      union
+      select
+        a.BDTB_ID,
+        0 as MUCCUOC_ID,
+        '' tenmuc,
+        a.TOCDO_ID,
+        to_char(b.TOCDO),
+        null as ma_td
+      from hdkh
+        join css.bdtb_tsl partition for (28) a on a.bdtb_id = hdkh.bdtb_id
+        join css.tocdo_kenh b on a.TOCDO_ID = b.TOCDO_ID
+    ),
+    gc as
+    (
+      select
+        a.HDTB_ID,
+        a.MUCCUOC_ID,
+        a.TOCDO_ID,
+        b.TOCDO,
+        b.MA_TD
+      from hdkh
+        join css.hdtb_adsl partition for (28) a on a.hdtb_id = hdkh.hdtb_id
+        join css.tocdo_adsl b on a.tocdo_id = b.tocdo_id
+      union
+      select
+        a.HDTB_ID,
+        0 as MUCCUOC_ID,
+        a.TOCDO_ID,
+        to_char(b.TOCDO),
+        null as ma_td
+      from hdkh
+        join css.hdtb_mgwan partition for (28) a on a.hdtb_id = hdkh.hdtb_id
+        join CSS.tocdo_kenh b on a.tocdo_id = b.tocdo_id
+      union
+      select
+        a.HDTB_ID,
+        0 as MUCCUOC_ID,
+        a.TOCDO_ID,
+        to_char(b.TOCDO),
+        null as ma_td
+      from hdkh
+        join css.hdtb_tsl partition for (28) a on a.hdtb_id = hdkh.hdtb_id
+        join css.tocdo_kenh b on a.tocdo_id = b.tocdo_id
+    ),
+    tt as
+    (
+      select
+        t.hdtb_id,
+        lpad(p.soseri, 7, '0') AS hoadon,
+        p.ngay_hd,
+        sum(t.tien + t.vat) tienthu_tn
+      from hdkh
+        join css.ct_tienhd partition for (28) t on t.hdtb_id = hdkh.hdtb_id
+        join css.phieutt_hd partition for (28) p on t.phieutt_id = p.phieutt_id
+      group by
+        t.hdtb_id,
+        p.soseri,
+        p.ngay_hd
+    ),
+    kmtb_max as
+    (
+      select
+        thuebao_id,
+        max(nvl(thang_bddc, 0)) thang_bddc,
+        max(nvl(thang_ktdc, 0)) thang_ktdc
+      from
+      (
+        select
+          a.thuebao_id,
+          thang_bddc,
+          thang_ktdc
+        from hdkh
+          join css.khuyenmai_dbtb partition for (28) a on a.thuebao_id = hdkh.thuebao_id
+        where hieuluc = 1
+
+        union all
+        select
+          a.thuebao_id,
+          thang_bd,
+          thang_kt
+        from hdkh
+          join css.db_datcoc partition for (28) a on a.thuebao_id = hdkh.thuebao_id
+        where hieuluc = 1
+      )
+      group by thuebao_id
+      having max(nvl(thang_bddc, 0)) > 0 and
+        max(nvl(thang_ktdc, 0)) > 0
+    ),
+    kmtb as
+    (
+      select
+        a.thuebao_id,
+        b.huong_dc,
+        a.datcoc_csd,
+        b.khuyenmai_id,
+        b.TYLE_KMLD,
+        b.TYLE_SD,
+        a.thang_bddc,
+        a.thang_ktdc
+      from
+        (
+          select
+            a.thuebao_id,
+            datcoc_csd,
+            chitietkm_id,
+            thang_bddc,
+            thang_ktdc
+          from hdkh
+            join css.khuyenmai_dbtb partition for (28) a on a.thuebao_id = hdkh.thuebao_id
+          union all
+          select
+            a.thuebao_id,
+            cuoc_dc,
+            chitietkm_id,
+            thang_bd,
+            thang_kt
+          from hdkh
+            join css.db_datcoc partition for (28) a on a.thuebao_id = hdkh.thuebao_id
+        ) a
+        join kmtb_max kmm on kmm.thuebao_id = a.thuebao_id and kmm.thang_bddc = a.thang_bddc and kmm.thang_ktdc = a.thang_ktdc
+        join css.ct_khuyenmai partition for (28) b on a.chitietkm_id = b.chitietkm_id
+        join css.khuyenmai km on b.khuyenmai_id = km.khuyenmai_id and b.phanvung_id = km.phanvung_id
+      where
+        km.loai_km = 1 and
+        b.huong_dc > 0
+      ),
+    dc as
+    (
+      select
+        dc.HDTB_ID,
+        ct.pho_id,
+        ct.phuong_id,
+        ct.quan_id,
+        ct.SONHA
+      from hdkh
+        join css.diachi_hdtb partition for (28) dc on dc.hdtb_id = hdkh.hdtb_id
+        join css.diachi partition for (28) ct on ct.DIACHI_ID = dc.DIACHILD_ID
+    ),
+    gc_td as
+    (
+      select
+        a.thuebao_id,
+        b.tocdo,
+        c.tenmuc as muccuoc
+      from hdkh
+        join css.db_adsl partition for (28) a on a.thuebao_id  = hdkh.thuebao_id
+        join css.tocdo_adsl b on a.tocdo_id = b.tocdo_id
+        join css.muccuoc c on a.muccuoc_id = c.muccuoc_id
+      UNION
+      select
+        a.thuebao_id,
+        to_char(b.tocdo) tocdo,
+        '' muccuoc
+      from hdkh
+        join css.db_tsl partition for (28) a on a.thuebao_id  = hdkh.thuebao_id
+        join css.tocdo_kenh b on a.tocdo_id = b.tocdo_id
+        join css.loai_kenh c on a.loaikenh_id = c.loaikenh_id
+      UNION
+      select
+        a.thuebao_id,
+        to_char(b.tocdo) tocdo,
+        '' muccuoc
+      from hdkh
+        join CSS.db_mgwan partition for (28) a on a.thuebao_id  = hdkh.thuebao_id
+        join CSS.tocdo_kenh b on a.tocdo_id = b.tocdo_id
+        join CSS.loai_kenh c on a.loaikenh_id = c.loaikenh_id
+    ),
+    tskt as
+    (
+      select
+        a.hdtb_id,
+        a.ma_lt
+      from hdkh
+        join css.hdtb_cd partition for (28) a on a.hdtb_id  = hdkh.hdtb_id
+      where a.ma_lt is not null
+      union all
+      select
+        a.hdtb_id,
+        a.ma_lt
+      from hdkh
+        join css.hdtb_adsl partition for (28) a on a.hdtb_id  = hdkh.hdtb_id
+      where a.ma_lt is not null
+      union all
+      select
+        a.hdtb_id,
+        a.ma_lt
+      from hdkh
+        join css.hdtb_ims partition for (28) a on a.hdtb_id  = hdkh.hdtb_id
+      where a.ma_lt is not null
+      union all
+      select
+        a.hdtb_id,
+        a.ma_lt
+      from hdkh
+        join css.hdtb_mgwan partition for (28) a on a.hdtb_id  = hdkh.hdtb_id
+      where a.ma_lt is not null
+      union all
+      select
+        a.hdtb_id,
+        a.ma_lt
+      from hdkh
+        join css.hdtb_tsl partition for (28) a on a.hdtb_id  = hdkh.hdtb_id
+      where a.ma_lt is not null and
+         daucuoi_id = 1
+    ),
+    khoa_may as
+    (
+      select
+        b.thuebao_id,
+        max(ngaykhoa) ngaykhoa
+      from hdkh
+        join qltn.khoamay partition for (28) b on b.thuebao_id = hdkh.thuebao_id
+      group by
+        b.thuebao_id
+    )
+    select
+      distinct a.hdkh_id, a.donvi_id_nhan,a.ma_gd,a.cua_hang,a.phongbh,a.nhanvien_id,a.nguoi_nhan,a.ma_nv,a.ten_nguoi_nhan,a.loaihd_id,a.ten_dv
+      ,a.kieuld_id,a.tenkieu_ld
+      ,a.ngaylap_hd,a.loaitb_id,a.dich_vu,a.tthd_id,a.trangthai_hd
+      ,a.trangthaitb_id,a.ma_tb,a.ma_tt,a.ten_tb,a.diachi_ld,a.ngay_yc,a.ngaycn_bbbg,a.ngay_bbbg,a.huong_kn
+      ,a.ma_tiepthi,a.ten_tiepthi,a.to_tt_id,a.to_tt,a.donvi_tt,a.donvi_ql_tt,a.ma_kh,a.hdkh_id,a.hdtb_id
+      ,a.tocdo_id_c,a.ma_tc_c,a.tocdo_c,a.muccuoc_c,a.gia_cuoc_goc_c,a.tocdo_id_moi,a.ma_td_moi,a.tocdo_moi,a.muccuoc_moi,a.gia_cuoc_goc_moi
+      ,a.hoadon,a.ngay_hd,a.huong_dc,a.thang_bddc,a.thang_ktdc,a.datcoc_csd,a.doituong,a.ttvt,a.ten_ttvt,a.da_giao,chua_giao,lap_dat,tienthu_tn
+      ,a.pho_id,a.phuong_id,a.quan_id,a.ma_lt,a.TYLE_KMLD,a.TYLE_SD,a.ghichu,a.sothang_ck,a.ten_goi_family,a.so_gt,mst_kh,tennganhnghe
+      ,a.ten_tbi,a.tentrangbi,a.toc_do,a.muc_cuoc,a.ten_mien,kbh.kenhbh,
+      a.doi_vt,
+      a.nhanvien_vt,
+      a.ngaykhoa ngay_bi_khoa
+      ,dbkh.diemtinnhiem,
+      a.ma_kv,
+      a.nv_ql_kv,
+      PhongCham,
+      TuyenThu,
+      KenhThu,
+      CongNghe
+    from
+    (
+    select
+      a.phanvung_id,
+      a.donvi_id as donvi_id_nhan,
+      a.ma_gd,
+      cua_hang,
+      phongbh,
+      a.khachhang_id,
+      a.nhanvien_id,
+      a.nguoi_cn as nguoi_nhan,
+      nv.ma_nv,
+      nv.ten_nv as ten_nguoi_nhan,
+      a.loaihd_id,
+      lhd.ten_loaihd as ten_dv,
+      b.kieuld_id,
+      kld.ten_kieuld as tenkieu_ld,
+      to_char(a.ngaylap_hd,'dd/mm/yyyy') ngaylap_hd,
+      b.loaitb_id,
+      a.thuebao_id,
+      lhtb.loaihinh_tb as dich_vu,
+      b.tthd_id,
+      tthd.trangthai_hd,
+      db.trangthaitb_id,
+      b.ma_tb,
+      hdtt.ma_tt,
+      b.ten_tb,
+      b.diachi_ld,
+      to_char(a.ngay_yc,'dd/mm/yyyy') ngay_yc,
+      to_char(b.ngay_ins,'dd/mm/yyyy') as ngaycn_bbbg,
+      to_char(b.ngay_ht,'dd/mm/yyyy') as ngay_bbbg,
+      a.huong_kn,
+      ctv.ma_nv as ma_tiepthi,
+      ctv.ten_nv as ten_tiepthi,
+      dv_ctv.donvi_id as to_tt_id,
+      dv_ctv.ten_dv as to_tt,
+      dv_ctv3.donvi_id as donvi_ql_tt_id,
+      dv_ctv3.ten_dv as donvi_ql_tt,
+      dv_ctv2.ten_dv as donvi_tt,
+      a.ma_kh,
+      a.hdkh_id,
+      b.hdtb_id,
+      gcbd.tocdo_id as tocdo_id_c,
+      gcbd.ma_td as ma_tc_c,
+      gcbd.tocdo as tocdo_c,
+      gcbd.tenmuc as muccuoc_c,
+      decode(
+        nvl(mctb.cuoc_tg, 0),
+        0,
+        mctb.cuockhoan,
+        mctb.cuoc_tg
+      ) as gia_cuoc_goc_c,
+      gc.tocdo_id as tocdo_id_moi,
+      gc.ma_td as ma_td_moi,
+      gc.tocdo as tocdo_moi,
+      f.tenmuc as muccuoc_moi,
+      (select
+          decode(
+            nvl(cuoc_tg, 0),
+            0,
+            cuockhoan,
+            cuoc_tg
+          )
+        from
+          CSS.MUCCUOC_TB
+        where phanvung_id = 26
+          and tocdo_id = gc.tocdo_id
+          and muccuoc_id = f.muccuoc_id
+          and rownum = 1
+      ) as gia_cuoc_goc_moi,
+      tt.hoadon,
+      to_char(tt.ngay_hd,'dd/mm/yyyy') ngay_hd,
+      kmtb.huong_dc,
+      kmtb.thang_bddc,
+      kmtb.thang_ktdc,
+      kmtb.datcoc_csd,
+      h.ten_dt as doituong,
+      b.donvi_id as ttvt,
+      ttvt.ten_dv as ten_ttvt,
+      decode(b.TTHD_ID, 1, 0, 2, 0, 1) as da_giao,
+      decode(b.TTHD_ID, 1, 1, 2, 1, 0) as chua_giao,
+      decode(b.TTHD_ID, 5, 1, 6, 1, 0) as lap_dat,
+      tt.tienthu_tn,
+      dc.pho_id,
+      dc.phuong_id,
+      dc.quan_id,
+      tskt.ma_lt,
+      kmtb.tyle_kmld,
+      kmtb.tyle_sd,
+      a.ghichu,
+      b.sothang_ck,
+      case when lower(gdv.ma_goi) like 'gd%' and b.dichvuvt_id = 4 then gdv.ten_goi else null end as ten_goi_family,
+      a.so_gt,
+      a.mst_kh,
+      nn.tennganhnghe,
+      tbdc.ten_tbi,
+      trbi.tentrangbi,
+      gc_td.tocdo as toc_do,
+      gc_td.muccuoc as muc_cuoc,
+      dbcntt.domain as ten_mien,
+      doivt.ten_dv doi_vt,
+      nhanvienvt.ten_nv nhanvien_vt,
+      kv.ma_kv,
+      nhanvienvt.ten_nv nv_ql_kv,
+      dv_pcham.ten_dv PhongCham,
+      tuyenthu.ma_tuyen TuyenThu,
+      kthu.KenhThu,
+      k.ngaykhoa,
+      cne.congnghe CongNghe
+    from hdkh a
+      join css.hd_thuebao partition for (28) b on b.hdkh_id = a.hdkh_id
+      left join css.hdtb_adsl partition for (28) adsl on adsl.hdtb_id = b.hdtb_id
+      left join css.congnghe cne on cne.congnghe_id = adsl.congnghe_id
+      left join css.phieutt_hd partition for(28) ptt_hd on ptt_hd.hdkh_id = a.hdkh_id
+      left join css.kenhthu kthu on kthu.kenhthu_id = ptt_hd.kenhthu_id
+      left join css.hd_thanhtoan partition for (28) hdtt ON b.hdtt_id = hdtt.hdtt_id
+      left join css.db_thuebao partition for (28) db on db.thuebao_id = b.thuebao_id
+      left join css.db_thanhtoan partition for(28) dbtt on dbtt.thanhtoan_id = db.thanhtoan_id
+      left join css.tuyenthu partition for(28) tuyenthu on tuyenthu.tuyenthu_id = dbtt.tuyenthu_id
+      left join admin.nhanvien nv on a.nhanvien_id = nv.nhanvien_id
+      inner join css.loai_hd lhd on a.loaihd_id = lhd.loaihd_id
+      --left join css.db_thuebao partition for (28) db on db.thuebao_id = a.thuebao_id
+      left join css.dbtb_nhanvien partition for(28) nv_phongcham on
+           nv_phongcham.thuebao_id = b.thuebao_id and nv_phongcham.loainv_id = 104
+      left join admin.nhanvien nv_pcham on nv_pcham.nhanvien_id = nv_phongcham.nhanvien_id
+      left join admin.donvi dv_pcham on dv_pcham.donvi_id = nv_pcham.donvi_id
+      left join css.dbtb_kv partition for (28) dbtbkv on db.thuebao_id = dbtbkv.thuebao_id and
+                                      dbtbkv.loaikv_id = 4 and
+                                      dbtbkv.kieukv_id = 2
+      left join css.khuvuc partition for (28) kv on dbtbkv.khuvuc_id = kv.khuvuc_id
+      left join css.khuvuc_nv partition for (28) kvnv on kv.khuvuc_id = kvnv.khuvuc_id and
+                                                              kvnv.loaikv_id = 4 and
+                                                              kvnv.loainv_id = 51 and
+                                                              nhiemvu <> 4
+      left join admin.nhanvien nhanvienvt on kvnv.nhanvien_id = nhanvienvt.nhanvien_id and nhanvienvt.phanvung_id = 28
+      left join admin.donvi doivt on doivt.donvi_id = nhanvienvt.donvi_id and doivt.phanvung_id = 28
+      left join css.kieu_ld kld on b.kieuld_id = kld.kieuld_id
+      left join css.nganhnghe nn on a.nganhnghe_id = nn.nganhnghe_id
+      left join css.bd_thuebao partition for (28) bdtb on b.hdtb_id = bdtb.hdtb_id
+      left join gc on b.hdtb_id = gc.hdtb_id
+      left join css.muccuoc_tb mctb on bdtb.mucuoctb_id = mctb.mucuoctb_id and bdtb.phanvung_id = mctb.phanvung_id
+      left join gcbd on bdtb.bdtb_id = gcbd.bdtb_id
+      left join admin.donvi cto on a.donvi_id = cto.donvi_id
+      left join admin.donvi cphong on cto.donvi_cha_id = cphong.donvi_id
+      left join css.muccuoc f on gc.muccuoc_id = f.muccuoc_id
+      left join css.doituong h on b.doituong_id = h.doituong_id and b.phanvung_id = h.phanvung_id
+      left join tt on b.hdtb_id = tt.hdtb_id
+      left join kmtb on b.thuebao_id = kmtb.thuebao_id
+      left join dc on b.hdtb_id = dc.hdtb_id
+      left join css.goi_dadv gdv on gdv.goi_id = b.goi_id and gdv.phanvung_id = b.phanvung_id
+      left join css.hdtb_adsl partition for (28) adsl on adsl.hdtb_id = b.hdtb_id
+      left join css.trangbi trbi on adsl.trangbi_id = trbi.trangbi_id
+      left join css.tbi_daucuoi tbdc on adsl.thietbidc_id = tbdc.thietbidc_id
+      left join gc_td on db.thuebao_id = gc_td.thuebao_id
+      left join css.db_cntt partition for (28) dbcntt on db.thuebao_id = dbcntt.thuebao_id
+      left join css.loaihinh_tb lhtb on lhtb.loaitb_id = b.loaitb_id
+      left join css.trangthai_hd tthd on tthd.tthd_id = b.tthd_id
+      left join admin.nhanvien ctv on ctv.nhanvien_id = a.ctv_id
+      left join admin.donvi dv_ctv on ctv.donvi_id = dv_ctv.donvi_id
+      left join admin.donvi dv_ctv2 on dv_ctv.donvi_cha_id = dv_ctv2.donvi_id
+      left join admin.donvi dv_ctv3 on dv_ctv2.donvi_cha_id = dv_ctv3.donvi_id
+      left join admin.donvi ttvt on ttvt.donvi_id = b.donvi_id
+      left join tskt on tskt.hdtb_id = b.hdtb_id
+      left join khoa_may k on k.thuebao_id = a.thuebao_id
+
+    ) a
+      left join
+      (
+        select
+          dv.phanvung_id,
+          dv.DONVI_ID,
+          loai.TEN_LOAIDV as kenhbh
+        from admin.donvi dv
+          join ADMIN.DONVI_LDV ldv on dv.DONVI_ID = ldv.DONVI_ID
+          join ADMIN.LOAI_DVI loai on loai.LOAIDV_ID=ldv.LOAIDV_ID
+        where ldv.loaidv_id in (51, 52, 53, 54, 55, 56, 63) and dv.phanvung_id = 28
+      ) kbh on a.to_tt_id = kbh.donvi_id and a.phanvung_id = kbh.phanvung_id
+      left join tinhcuoc.dbkh subpartition for(28,20240801) dbkh on a.khachhang_id=dbkh.khachhang_id
+  

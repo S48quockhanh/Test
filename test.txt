@@ -1,0 +1,581 @@
+select * from css.db_thuebao where phanvung_id = 28;
+select * from baohong.baohong where khoaphieu=0;
+select * from  baohong.v_baohong;@guard;
+SELECT
+    hdtb.hdtb_id,
+    hdtb.ma_tb,
+    kv.ma_kv,
+    hdtbkv.khuvuc_id,
+    kvdv.donvi_id,
+    doivt.ten_dv ,
+    ttvt.ten_dv TTVT,
+    kvnv.nhanvien_id,
+    nv.ten_nv
+FROM
+    css.hd_thuebao hdtb
+    LEFT JOIN css.hdtb_kv    hdtbkv ON hdtb.hdtb_id = hdtbkv.hdtb_id AND hdtbkv.phanvung_id = 28
+    LEFT JOIN css.khuvuc_dv  kvdv ON hdtbkv.khuvuc_id = kvdv.khuvuc_id AND kvdv.phanvung_id = 28
+    LEFT JOIN css.khuvuc     kv ON hdtbkv.khuvuc_id = kv.khuvuc_id AND kv.phanvung_id = 28
+    LEFT JOIN css.khuvuc_nv  kvnv ON hdtbkv.khuvuc_id = kvnv.khuvuc_id AND kvnv.phanvung_id = 28 
+    LEFT JOIN admin.donvi doivt on kvdv.donvi_id = doivt.donvi_id  and  doivt.phanvung_id = 28 
+    LEFT JOIN admin.donvi ttvt on doivt.donvi_cha_id = ttvt.donvi_id  and  ttvt.phanvung_id = 28 
+    LEFT JOIN admin.nhanvien nv ON kvnv.nhanvien_id = nv.nhanvien_id AND nv.phanvung_id = 28
+    
+WHERE
+        hdtb.ma_tb = 'thientu2023' AND kvnv.nhiemvu IN ( 1, 4) AND kvdv.loaidv_id = 5;
+        
+        
+
+---v2--
+SELECT 
+    hdtb.hdtb_id,
+    hdtb.ma_tb,
+    kv.ma_kv,
+    hdtbkv.khuvuc_id,
+    kvdv.donvi_id,
+    dv.ten_dv DoiVT ,
+    ttvt.ten_dv TTVT,
+    kvnv.nhanvien_id,
+    nv.ten_nv,
+    gp.lydotontc_id,
+    ldt.lydoton_tc LyDoThoaiTra
+    
+FROM css.khuvuc_dv kvdv
+JOIN css.hdtb_kv hdtbkv  ON hdtbkv.khuvuc_id = kvdv.khuvuc_id AND hdtbkv.phanvung_id = 28
+JOIN css.hd_thuebao hdtb  ON hdtb.hdtb_id = hdtbkv.hdtb_id AND hdtb.tthd_id = 7 AND hdtb.phanvung_id = 28
+JOIN css.hd_khachhang hdkh ON hdtb.hdkh_id = hdkh.hdkh_id AND hdkh.loaihd_id = 1 AND hdkh.phanvung_id = 28
+LEFT JOIN css.khuvuc_nv kvnv ON hdtbkv.khuvuc_id = kvnv.khuvuc_id AND kvnv.phanvung_id = 28
+LEFT JOIN css.khuvuc  kv ON hdtbkv.khuvuc_id = kv.khuvuc_id AND kv.phanvung_id = 28
+LEFT JOIN admin.donvi dv on kvdv.donvi_id = dv.donvi_id  and  dv.phanvung_id = 28 
+LEFT JOIN admin.donvi ttvt on dv.donvi_cha_id = ttvt.donvi_id  and  ttvt.phanvung_id = 28 
+JOIN admin.nhanvien nv ON kvnv.nhanvien_id = nv.nhanvien_id AND nv.phanvung_id = 28
+JOIN css.giaophieu gp ON hdtb.hdtb_id = gp.hdtb_id  AND gp.loaipt_id = 4
+JOIN css.lydoton_tc ldt ON ldt.lydotontc_id = gp.lydotontc_id
+WHERE kvdv.loaidv_id = 5 AND kvnv.nhiemvu IN (1) AND kvdv.phanvung_id = 28  and dv.donvi_cha_id =283451
+order by hdtbkv.hdtb_id, hdtb.ma_tb;
+
+
+WITH tb AS (
+    SELECT 
+        hdtb.hdtb_id,
+        hdtb.ma_tb,
+        hdtb.tthd_id,
+        hdkh.loaihd_id   
+    FROM css.hd_thuebao hdtb   
+    JOIN css.hd_khachhang hdkh 
+        ON hdtb.hdkh_id = hdkh.hdkh_id 
+        AND hdkh.loaihd_id = 1 
+        AND hdkh.phanvung_id = 28
+    WHERE hdtb.tthd_id = 7 
+      AND hdtb.phanvung_id = 28
+),
+lydoton AS (
+    SELECT 
+        gp.hdtb_id,
+        gp.loaipt_id,
+        gp.ngay_th,
+        gp.nhanvien_th_id,
+        gp.may_cn,
+        gp.ngay_cn,
+        gp.nguoi_cn,
+        gp.lydotontc_id,
+        gp.ghichu,
+        ldt.lydoton_tc
+    FROM css.giaophieu gp  
+    JOIN css.lydoton_tc ldt 
+        ON ldt.lydotontc_id = gp.lydotontc_id
+    WHERE gp.loaipt_id = 4 
+      AND gp.phanvung_id = 28 
+      AND gp.lydotontc_id = 9235
+      AND EXISTS (SELECT 1  FROM tb t WHERE t.hdtb_id = gp.hdtb_id)
+)
+
+,     
+WITH kv AS (
+    SELECT 
+        kv.ma_kv, 
+        kv.ten_kv, 
+        tbkv.hdtb_id,
+        tbkv.khuvuc_id,
+        tbkv.loaikv_id,
+        tbkv.kieukv_id, 
+        nv.donvi_id,
+        dv.ten_dv,
+        nv.nhanvien_id,
+        nv.ma_nv, 
+        nv.ten_nv,
+        CASE 
+            WHEN nv.donvi_id IN (893716,893715,893717,893718,893719,893720,893721,893714) THEN 283499 
+            ELSE dv.donvi_cha_id 
+        END ttvt_id,
+        CASE 
+            WHEN nv.donvi_id IN (893716,893715,893717,893718,893719,893720,893721,893714) THEN 'PTCO'
+            ELSE dv.ten_dvql 
+        END ten_ttvt
+    FROM css.hdtb_kv PARTITION FOR(28) tbkv
+    JOIN css.khuvuc PARTITION FOR(28) kv ON tbkv.khuvuc_id = kv.khuvuc_id 
+    JOIN css.khuvuc_dv kvdv ON kv.khuvuc_id = kvdv.khuvuc_id AND kvdv.loaidv_id = 5 AND kvdv.phanvung_id = 28
+    JOIN css.khuvuc_nv PARTITION FOR(28) knv ON knv.khuvuc_id = kv.khuvuc_id AND knv.loainv_id = 51 AND knv.nhiemvu = 1 AND knv.loaikv_id = 4
+    JOIN admin.donvi dv ON kvdv.donvi_id = dv.donvi_id AND dv.phanvung_id = 28
+    JOIN admin.nhanvien nv ON knv.nhanvien_id = nv.nhanvien_id AND nv.phanvung_id = 28   
+    WHERE tbkv.kieukv_id = 2 
+      AND tbkv.loaikv_id = 4 
+      AND dv.donvi_cha_id = 283452
+      AND EXISTS (SELECT 1 FROM tb t  WHERE t.hdtb_id = tbkv.hdtb_id)
+)
+SELECT *
+FROM tb t
+LEFT JOIN lydoton l ON t.hdtb_id = l.hdtb_id
+LEFT JOIN kv k ON t.hdtb_id = k.hdtb_id;
+
+   
+    
+----------------test0----
+WITH tb AS (
+    SELECT 
+        hdtb.hdtb_id,
+        hdtb.ma_tb,
+        hdtb.tthd_id,
+        hdkh.loaihd_id   
+    FROM css.hd_thuebao hdtb   
+    JOIN css.hd_khachhang hdkh 
+        ON hdtb.hdkh_id = hdkh.hdkh_id 
+        AND hdkh.loaihd_id = 1 
+        AND hdkh.phanvung_id = 28
+    WHERE hdtb.tthd_id = 7 
+      AND hdtb.phanvung_id = 28
+),
+lydoton AS (
+    SELECT 
+        gp.hdtb_id,
+        gp.loaipt_id,
+        gp.ngay_th,
+        gp.nhanvien_th_id,
+        gp.may_cn,
+        gp.ngay_cn,
+        gp.nguoi_cn,
+        gp.lydotontc_id,
+        gp.ghichu,
+        ldt.lydoton_tc
+    FROM css.giaophieu gp  
+    JOIN css.lydoton_tc ldt 
+        ON ldt.lydotontc_id = gp.lydotontc_id
+    WHERE gp.loaipt_id = 4 
+      AND gp.phanvung_id = 28 
+      AND gp.lydotontc_id = 9235
+      AND EXISTS (SELECT 1 FROM tb t WHERE t.hdtb_id = gp.hdtb_id)
+),
+kv AS (
+    SELECT 
+        kv.ma_kv, 
+        kv.ten_kv, 
+        tbkv.hdtb_id,
+        tbkv.khuvuc_id,
+        tbkv.loaikv_id,
+        tbkv.kieukv_id, 
+        nv.donvi_id,
+        dv.ten_dv,
+        nv.nhanvien_id,
+        nv.ma_nv, 
+        nv.ten_nv,
+        CASE 
+            WHEN nv.donvi_id IN (893716,893715,893717,893718,893719,893720,893721,893714) THEN 283499 
+            ELSE dv.donvi_cha_id 
+        END ttvt_id,
+        CASE 
+            WHEN nv.donvi_id IN (893716,893715,893717,893718,893719,893720,893721,893714) THEN 'PTCO'
+            ELSE dv.ten_dvql 
+        END ten_ttvt
+    FROM css.hdtb_kv PARTITION FOR(28) tbkv
+    JOIN css.khuvuc PARTITION FOR(28) kv ON tbkv.khuvuc_id = kv.khuvuc_id 
+    JOIN css.khuvuc_dv kvdv ON kv.khuvuc_id = kvdv.khuvuc_id AND kvdv.loaidv_id = 5 AND kvdv.phanvung_id = 28
+    JOIN css.khuvuc_nv PARTITION FOR(28) knv ON knv.khuvuc_id = kv.khuvuc_id AND knv.loainv_id = 51 AND knv.nhiemvu = 1 AND knv.loaikv_id = 4
+    JOIN admin.donvi dv ON kvdv.donvi_id = dv.donvi_id AND dv.phanvung_id = 28
+    JOIN admin.nhanvien nv ON knv.nhanvien_id = nv.nhanvien_id AND nv.phanvung_id = 28   
+    WHERE tbkv.kieukv_id = 2 
+      AND tbkv.loaikv_id = 4 
+      AND dv.donvi_cha_id = 283452
+      AND EXISTS (SELECT 1 FROM tb t WHERE t.hdtb_id = tbkv.hdtb_id)
+)
+SELECT *
+FROM tb t
+JOIN kv k ON t.hdtb_id = k.hdtb_id
+JOIN lydoton l ON t.hdtb_id = l.hdtb_id;
+
+
+
+---------------------- khu vực hdtb----------
+ select 
+        kv.ma_kv, 
+        kv.ten_kv, 
+        kvpx.thuebao_id,
+        kvpx.khuvuc_id,
+        kvpx.loaikv_id,
+        kvpx.ngay_cn,
+        kvpx.may_cn,
+        kvpx.nguoi_cn,
+        kvpx.ip_cn,
+        kvpx.kieukv_id, 
+        nv.donvi_id,
+        dv.ten_dv,
+        nv.nhanvien_id,
+        nv.ma_nv, 
+        nv.ten_nv,
+        case 
+            when nv.donvi_id in (893716,893715,893717,893718,893719,893720,893721,893714) then 283499 
+            else dv.donvi_cha_id 
+        end ttvt_id,
+        case 
+            when nv.donvi_id in (893716,893715,893717,893718,893719,893720,893721,893714) then 'PTCO'
+            else dv.ten_dvql 
+        end ten_ttvt
+    from css.dbtb_kv partition for(28) kvpx
+    join css.khuvuc partition for(28) kv on kvpx.khuvuc_id = kv.khuvuc_id 
+    join css.khuvuc_dv kvdv on kv.khuvuc_id = kvdv.khuvuc_id and kvdv.loaidv_id = 5 and kvdv.phanvung_id = 28
+    join css.khuvuc_nv partition for(28) knv on knv.khuvuc_id = kv.khuvuc_id and knv.loainv_id = 51 and knv.nhiemvu = 1 and knv.loaikv_id = 4
+    join admin.donvi dv on kvdv.donvi_id = dv.donvi_id and dv.phanvung_id = 28
+    join admin.nhanvien nv on knv.nhanvien_id = nv.nhanvien_id and nv.phanvung_id = 28   
+    where kvpx.kieukv_id = 2 and kvpx.loaikv_id = 4
+
+
+
+---283866
+--
+
+select * from admin.donvi where phanvung_id = 28 and donvi_id = 283413 ; ten_dv like '%B?n Nghé%';
+
+SELECT
+    *
+FROM
+    css.khuvuc_dv b
+WHERE
+        b.phanvung_id = 28
+    AND b.khuvuc_id IN ( 10124, 10109, 10132, 10135, 10129,
+                         10163, 10165, 10140, 10142, 10144,
+                         10157, 10139, 10149, 10152, 10151,
+                         10161, 10155, 10159, 10175, 10170,
+                         10188, 10174, 10184, 10181, 10176,
+                         10173, 10180, 10167, 10196, 10197,
+                         10177, 10178, 10187, 10179, 10190,
+                         10192, 10172, 10168, 10194, 10146,
+                         10137, 9966, 9997, 9996 );
+
+
+-------------------------------------------------------------------------------------
+SELECT
+    *
+FROM
+    css.khuvuc_px b;
+
+SELECT
+    kv.ma_kv,
+    kvmdv.donvi_id donvi_id_moi,
+    kvm.*
+FROM
+    css.khuvuc PARTITION FOR ( 28 ) kv,
+    css.khuvuc PARTITION FOR ( 28 ) kvm,
+    css.khuvuc_dv                   kvmdv
+WHERE
+    kv.khuvuc_id IN ( 10124, 10109, 10132, 10135, 10129,
+                      10163, 10165, 10140, 10142, 10144,
+                      10157, 10139, 10149, 10152, 10151,
+                      10161, 10155, 10159, 10175, 10170,
+                      10188, 10174, 10184, 10181, 10176,
+                      10173, 10180, 10167, 10196, 10197,
+                      10177, 10178, 10187, 10179, 10190,
+                      10192, 10172, 10168, 10194, 10146,
+                      10137, 9966, 9997, 9996 )
+    AND substr(kv.ma_kv, 1, 5) = kvm.ma_kv
+    AND kvmdv.khuvuc_id = kvm.khuvuc_id
+    AND kvmdv.phanvung_id = 28
+    AND kvmdv.loaidv_id = 5;
+      
+----------------------------------------------------------------------------------
+SELECT
+    *
+FROM
+    css.hd_thuebao
+WHERE
+        phanvung_id = 28
+    AND loaitb_id = 1
+    AND tthd_id = 7;
+
+SELECT
+    *
+FROM
+    css.hd_thuebao
+WHERE
+    ma_tb = 'hcmfib-hcm-000070';
+select *
+
+
+css.hdtb_kv ,css.dbtb_kv , css.nhiemvu , css.khuvuc_nv;
+select * from css.giaophieu where hdtb_id = 27902780 and loaipt_id = 4; --l?y tr?ng thái phi?u ?ã th?c hi?n
+select * from css.hd_khachhang where  loaihd_id = 1 and phanvung_id = 28;
+select * from css.hd_thuebao where hdtb_id = 2849096 and tthd_id = 7; //lay tthd = 7
+select * from css.hdtb_kv where phanvung_id = 28 and khuvuc_id = 1225 ;
+select * from css.khuvuc_nv where phanvung_id = 28 and khuvuc_id = 9701;
+select * from css.khuvuc_dv where phanvung_id = 28 and khuvuc_id = 9701;
+select * from  css.nhiemvu where nhiemvu_id = 1 or nhiemvu_id = 4;
+select * from admin.donvi where phanvung_id = 28 and donvi_id in (893716,893715,893717,893718,893719,893720,893721,893714);
+select * from admin.donvi where phanvung_id = 28 and ten_dv like '%B?n Nghé%';
+select * from admin.donvi_ldv  where loaidv_id = 1 ;
+select * from admin.nhanvien where nhanvien_id in (499917,1458,1800 );
+
+
+SELECT t.donvi_id, t.ten_dv
+FROM admin.donvi t, admin.donvi_ldv a
+WHERE t.phanvung_id = 28
+  AND t.donvi_id = a.donvi_id
+  AND a.loaidv_id = 3 
+                    
+
+
+
+
+select * from css.phieutt_hd where phanvung_id = 28;
+
+select * from css.trangthai_ph where TTPH_ID = ;
+
+select * from css.lydoton_tc where lydoton_tc like '%h? t?ng%';
+select * from css.lydoton_tc where  lydotontc_id = 25;
+// Thi?u h? t?ng kéo cáp -> LYDOTONTC_ID = 9235
+
+select hdtb.hdtb_id , hdtb.ma_tb , hdtbkv.khuvuc_id , kvnv.nhanvien_id ,dv.donvi , dv.ten_dv , nv.nhanvien_id , nv.tennv
+from css.khuvuc_dv kvdv
+left join css.hdtb_kv hdtbkv on hdtbkv.khuvuc_id = kvdv.khuvuc_id and hdtbkv.phanvung_id = 28  //-> donvi_id
+join css.hd_thuebao hdtb  on hdtb.hdtb_id = hdtbkv.hdtb_id and hdtb.tthd_id = 7 and hdtbkv.phanvung_id = hdtb.phanvung_id =28//-> khuvuc_id
+join css.hd_khachhang hdkh on hdtb.hdtb_id = hdkh.hdtb_id and hdkh.loaihd_id = 1 and hdkh.phanvung_id = 28
+left join  css.khuvuc_nv kvnv on hdtbkv.khuvuc_id = kvnv.khuvuc_id and  kvnv.phanvung_id = 28 // -> nhanvien_id
+join admin.donvi dv on kvdv.donvi_id = dv.donvi_id  and  dv.phanvung_id = 28 //-> ten_dv
+join admin.nhanvien nv on kvnv.nhanvien_id = nv.nhanvien_id and nv.phanvung_id = 28 //-> ten_nv
+join css.giaophieu gp on hdtb.hdtb_id = gp.hdtb_id   and gp.loaipt_id = 4
+where  kvdv.donvi_id =283866  kvdv.phanvung_id = 28;
+
+
+
+SELECT * FROM admin.nhanvien where phanvung_id = 28;
+
+
+
+---------------------------------
+select * from admin.donvi where donvi_id = 283466; ---Võ th? sáu
+
+select * from  ccco_kv_bocau_v3 where khuvuc_id in ( 8978,8953,9410,9530,9509,9481);
+
+select * from css.donvi_px where phanvung_id = 28 and loaidv_id = 5
+and phuong_id=53969
+ and pho_id= 1532995
+ and ap_id = 0  and khu_id= 0 and dacdiem_id = 26032
+;
+
+select b.* , a.donvipx_id
+from css.donvi_px a, ccco_kv_bocau_v3 b
+where   a.phuong_id = b.phuong_id_kvpx 
+        and a.pho_id = b.pho_id_kvpx 
+        and a.ap_id = b.ap_id_kvpx 
+        and a.khu_id=b.khu_id_kvpx
+        and a.dacdiem_id = b.dacdiem_id_kvpx
+        and a.loaidv_id=5 and a.donvi_id=b.doivt_id_moi;
+select * from css.khuvuc_px where phanvung_id = 28;
+select * from css.khuvuc_dv where phanvung_id = 28;
+select * from css.donvi_px where phanvung_id = 28;
+select * from css.khuvuc where phanvung_id = 28;
+
+select d.ten_kv,c.ten_dv ,a.*,b.* from css.khuvuc_nv a 
+left join css.khuvuc_dv b on a.khuvuc_id = b.khuvuc_id and b.phanvung_id = 28
+left join admin.donvi c on b.donvi_id = c.donvi_id and c.phanvung_id = 28
+left join css.khuvuc d on a.khuvuc_id = d.khuvuc_id and d.phanvung_id = 28
+where a.phanvung_id = 28 and a.nhanvien_id = 505859 ;
+
+select * from css.khuvuc_dv where phanvung_id = 28;
+
+select * from admin.nhanvien where phanvung_id = 28 and ma_nv = 'CTV086690';
+
+
+
+
+
+
+
+
+
+
+
+
+-------------------
+SELECT * FROM css.DONVI_PX where phanvung_id=28;
+
+SELECT b.donvi_id, b.loaidv_id, a.* 
+FROM css.khuvuc_px PARTITION FOR(28) a
+left join css.khuvuc_dv b on a.khuvuc_id=b.khuvuc_id and b.phanvung_id=28 
+where b.khuvuc_id in (10124,10109,10132,10135,10129,10163,10165,10140,10142,10144,10157,10139,10149,10152,10151,10161,10155,10159,10175,10170,10188,10174,10184,10181,10176,10173,10180,10167,10196,10197,10177,10178,10187,10179,10190,10192,10172,10168,10194,10146,10137,9966,9997,9996);  --> donvi_id
+
+select * from report.khuvuc_px_44da;
+--------------
+select * from css.DONVI_PX 
+WHERE target.phanvung_id = 28 and target.loaidv = 5 and target.khuvuc_id IN (
+    10124,10109,10132,10135,10129,10163,10165,10140,10142,10144,10157,10139,10149,10152,10151,10161,10155,10159,10175,10170,10188,10174,10184,10181,10176,10173,10180,10167,10196,10197,10177,10178,10187,10179,10190,10192,10172,10168,10194,10146,10137,9966,9997,9996
+);
+
+
+---------------
+SELECT * from css.khuvuc_dv where phanvung_id = 28;
+
+SELECT b.donvi_id, b.loaidv_id, a.* 
+FROM css.khuvuc_px PARTITION FOR(28) a
+left join css.khuvuc_dv b on a.khuvuc_id=b.khuvuc_id and b.phanvung_id=28 
+where b.khuvuc_id in (10124,10109,10132,10135,10129,10163,10165,10140,10142,10144,10157,10139,10149,10152,10151,10161,10155,10159,10175,10170,10188,10174,10184,10181,10176,10173,10180,10167,10196,10197,10177,10178,10187,10179,10190,10192,10172,10168,10194,10146,10137,9966,9997,9996);
+
+
+--------------
+SELECT b.donvi_id, b.loaidv_id, a.* 
+FROM css.khuvuc_px PARTITION FOR(28) a
+left join css.khuvuc_dv b on a.khuvuc_id=b.khuvuc_id and b.phanvung_id=28 
+left join css.khuvuc partition for (28) kvm on substr(kv.ma_kv,1,5)=kvm.ma_kv
+left join css.khuvuc_dv kvmdv on kvmdv.khuvuc_id=kvm.khuvuc_id and kvmdv.phanvung_id=28 and kvmdv.loaidv_id=5
+  where a.khuvuc_id in (10124,10109,10132,10135,10129,10163,10165,10140,10142,10144,10157,10139,10149,10152,10151,10161,10155,10159,10175,10170,10188,10174,10184,10181,10176,10173,10180,10167,10196,10197,10177,10178,10187,10179,10190,10192,10172,10168,10194,10146,10137,9966,9997,9996);
+
+select * from css.khuvuc_dv where phanvung_id = 28;     
+
+select dvm.donvi_id
+from  css.khuvuc partition for (28) kv,
+css.khuvuc_px partition for (28) target
+LEFT JOIN css.khuvuc partition for (28) dvm ON substr(kv.ma_kv,1, 5) = dvm.ma_kv
+    WHERE kv.khuvuc_id = target.khuvuc_id and target.khuvuc_id IN (
+    10124,10109,10132,10135,10129,10163,10165,10140,10142,10144,10157,10139,10149,10152,10151,10161,10155,10159,10175,10170,10188,10174,10184,10181,10176,10173,10180,10167,10196,10197,10177,10178,10187,10179,10190,10192,10172,10168,10194,10146,10137,9966,9997,9996
+);
+
+    
+
+-------------
+UPDATE css.DONVI_PX  target
+SET target.donvi_id = (
+    select donvi_id_moi from report.khuvuc_px_44da tb
+    where target.phuong_id = tb.phuong_id 
+    and target.pho_id = tb.pho_id 
+    and target.ap_id = tb.ap_id 
+    and target.khu_id=tb.khu_id
+    and target.dacdiem_id = tb.dacdiem_id
+)
+WHERE target.phanvung_id = 28 and target.loaidv = 5 and target.khuvuc_id IN (
+    10124,10109,10132,10135,10129,10163,10165,10140,10142,10144,10157,10139,10149,10152,10151,10161,10155,10159,10175,10170,10188,10174,10184,10181,10176,10173,10180,10167,10196,10197,10177,10178,10187,10179,10190,10192,10172,10168,10194,10146,10137,9966,9997,9996
+);
+commit;
+
+
+merge into  (
+    
+    SELECT a.* , b.donvi_id_moi
+    FROM css.DONVI_PX a join report.khuvuc_px_44da b on 
+    a.phuong_id = b.phuong_id 
+        and a.pho_id = b.pho_id 
+        and a.ap_id = b.ap_id 
+        and a.khu_id=b.khu_id
+        and a.dacdiem_id = b.dacdiem_id
+    where a.phanvung_id=28
+
+) tb
+using (
+    SELECT a.* , b.donvi_id_moi
+    FROM css.DONVI_PX a join report.khuvuc_px_44da b on 
+    a.phuong_id = b.phuong_id 
+        and a.pho_id = b.pho_id 
+        and a.ap_id = b.ap_id 
+        and a.khu_id=b.khu_id
+        and a.dacdiem_id = b.dacdiem_id
+    where a.phanvung_id=28
+)dt
+on (tb.phuong_id = dt.phuong_id 
+    and tb.pho_id = dt.pho_id 
+    and tb.ap_id = dt.ap_id 
+    and tb.khu_id=dt.khu_id
+    and tb.dacdiem_id = dt.dacdiem_id)
+when MATCHED then update set tb.donvi_id=dt.donvi_id_moi;
+
+
+
+
+
+
+
+
+select count(*)
+from css.dbtb_kv partition for (28) kv 
+where kv.loaikv_id=4 and kv.khuvuc_id in (10124,10109,10132,10135,10129,10163,10165,10140,10142,10144,10157,10139,10149,10152,10151,10161,10155,10159,10175,10170,10188,10174,10184,10181,10176,10173,10180,10167,10196,10197,10177,10178,10187,10179,10190,10192,10172,10168,10194,10146,10137,9966,9997,9996)
+;
+
+select kv.ma_kv, kvm.ma_kv khuvuc_moi, kvmdv.* , a.*
+from css.khuvuc partition for (28) kv, css.khuvuc partition for (28) kvm , css.khuvuc_dv  kvmdv , css.khuvuc_px a
+where kv.khuvuc_id in (10124,10109,10132,10135,10129,10163,10165,10140,10142,10144,10157,10139,10149,10152,10151,10161,10155,10159,10175,10170,10188,10174,10184,10181,10176,10173,10180,10167,10196,10197,10177,10178,10187,10179,10190,10192,10172,10168,10194,10146,10137,9966,9997,9996)
+      and substr(kv.ma_kv,1,5)=kvm.ma_kv
+      and kvmdv.khuvuc_id=kvm.khuvuc_id and kvmdv.phanvung_id=28 and kvmdv.loaidv_id=5 and kv.khuvuc_id = a.khuvuc_id;
+      
+
+
+select *  from css.donvi_px  where phanvung_id = 28 and donvi_id in (893716,893719)   ;
+select *  from css.khuvuc_px  where phanvung_id = 28 and khuvuc_id in (10124,10109,10132,10135,10129,10163,10165,10140,10142,10144,10157,10139,10149,10152,10151,10161,10155,10159,10175,10170,10188,10174,10184,10181,10176,10173,10180,10167,10196,10197,10177,10178,10187,10179,10190,10192,10172,10168,10194,10146,10137,9966,9997,9996);
+
+select *  from css.khuvuc_px  where phanvung_id = 28;
+select * from admin.donvi where phanvung_id = 28 and ten_dv like '%CCCO%'; //893716 //893719 //quan_id //phuong_id//pho_id//dacdiem_id
+      
+      
+select khuvuc_id from css.khuvuc partition for (28) where ma_kv= 'GD007'
+
+
+
+
+
+      
+
+select distinct a.khuvuc_id , b.ma_kv, a.nhanvien_id, c.ma_nv, c.ten_nv
+from css.khuvuc_nv a
+    left join css.khuvuc b on b.khuvuc_id = a.khuvuc_id
+    left join admin.nhanvien c on c.nhanvien_id = a.nhanvien_id
+    left join css.khuvuc_dv d on d.khuvuc_id = b.khuvuc_id
+    left join admin.nhanvien_lnv e on e.nhanvien_id = c.nhanvien_id
+where (a.nhanvien_id in (89250) or d.donvi_id = 283674)
+    and e.loainv_id = 51
+order by b.ma_kv;
+
+
+select * from admin.nhanvien_lnv  where loainv_id = 51;
+select * from admin.loai_nv where loainv_id = 51;
+
+select * from css.tinh where phanvung_id = 26; SELECT
+    'T'
+    || to_char(lastweek, 'MM/yyyy')
+       || ' - Tu?n '
+          ||
+          CASE
+              WHEN lastweek = trunc(sysdate) - 1 THEN
+                  'hi?n t?i'
+              ELSE
+                  to_char(trunc((TO_NUMBER(to_char(lastweek, 'DD')) - 1) / 7) + 1)
+          END
+          || ' - (01/'
+             || to_char(lastweek, 'MM/yyyy')
+                || ' - '
+                   || to_char(lastweek, 'dd/MM/yyyy')
+                      || ')'                        AS hienthi,
+    to_char(lastweek, 'yyyyMMdd') AS giatri
+FROM
+    (
+        SELECT
+            trunc(TO_DATE('20240801', 'yyyyMMdd')) + level - 1 AS lastweek
+        FROM
+            dual
+        CONNECT BY
+            trunc(TO_DATE('20240801', 'yyyyMMdd')) + level - 1 <= trunc(sysdate) - 1
+    )
+WHERE
+    to_char(lastweek, 'D', 'NLS_DATE_LANGUAGE=ENGLISH') = '1' -- Ngày Ch? Nh?t
+    OR lastweek = last_day(lastweek)
+       OR lastweek = trunc(sysdate) - 1
+ORDER BY
+    lastweek DESC
+
+) 
+
+
+select * from css.loaitb where loaitb_id = 397 ;

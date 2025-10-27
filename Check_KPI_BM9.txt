@@ -1,0 +1,188 @@
+select kenh, sum(tb_can_gh) tb_can_gh,
+    sum(tb_thanhcong) tb_thanhcong,
+    sum(tb_thanhcongt1) tb_thanhcong_t1,
+    sum(tb_chuyen_ts) tb_chuyen_ts,
+    sum(tb_chuyen_ts_t1) tb_chuyen_ts_t1,
+    sum(tb_tl_tamngung)tb_tl_tamngung,
+    sum(tb_tl_tamngung_t1)tb_tl_tamngung_t1,
+    sum(tb_dang_th_chuahen)tb_dang_th_chuahen,
+    sum(tb_dang_th_trehen)tb_dang_th_trehen,
+    sum(tb_dang_th_quaky)tb_dang_th_quaky,
+    sum(tb_chuacham)tb_chuacham,
+    sum(tb_dacham_chua_dh)tb_dacham_chua_dh,
+    sum(tb_ton_duoi72)tb_ton_duoi72,
+    sum(tb_ton_tren72)tb_ton_tren72,
+    sum(tb_dang_th_chuahen_t1)tb_dang_th_chuahen_t1,
+    sum(tb_dang_th_trehen_t1)tb_dang_th_trehen_t1,
+    sum(tb_dang_th_quaky_t1)tb_dang_th_quaky_t1,
+    sum(tb_chuacham_t1)tb_chuacham_t1,
+    sum(tb_dacham_chua_dh_t1)tb_dacham_chua_dh_t1,
+    sum(tb_ton_duoi72_t1)tb_ton_duoi72_t1,
+    sum(tb_ton_tren72_t1)tb_ton_tren72_t1  
+from (
+        select '1.Online' as kenh,
+        -1 tb_can_gh, 
+        sum(case when kpi_name = 'SL_BRTT_GH_ONLINE_SMS_TC_COE' then dl_thang else 0 end) + sum(case when kpi_name = 'SL_BRTT_GH_ONLINE_MYVNPT_TC_COE' then dl_thang else 0 end) tb_thanhcong
+        , sum(case when kpi_name = 'SL_BRTT_GH_ONLINE_SMS_TC_T1_COE' then dl_thang else 0 end) + sum(case when kpi_name = 'SL_BRTT_GH_ONLINE_MYVNPT_TC_T1_COE' then dl_thang else 0 end) tb_thanhcongt1
+        ,-1 tb_chuyen_ts,-1 tb_chuyen_ts_t1,
+        -1 tb_tl_tamngung, -1 tb_tl_tamngung_t1, -1 tb_dang_th_chuahen,-1 tb_dang_th_trehen ,
+        -1 tb_dang_th_quaky, -1 tb_chuacham,-1 tb_dacham_chua_dh, -1 tb_ton_duoi72 ,-1 tb_ton_tren72,
+        -1 tb_dang_th_chuahen_t1,-1 tb_dang_th_trehen_t1 ,-1 tb_dang_th_quaky_t1, -1 tb_chuacham_t1,-1 tb_dacham_chua_dh_t1, -1 tb_ton_duoi72_t1 ,-1 tb_ton_tren72_t1
+        from dhsx.solieu_dashboard_coe_brtt partition for (28)
+        union all
+        select '1_1.SMS' as kenh, -1 tb_can_gh, sum(case when kpi_name = 'SL_BRTT_GH_ONLINE_SMS_TC_COE' then dl_thang else 0 end) tb_thanhcong
+        ,sum(case when kpi_name = 'SL_BRTT_GH_ONLINE_SMS_TC_T1_COE' then dl_thang else 0 end) tb_thanhcongt1
+        ,-1 tb_chuyen_ts,-1 tb_chuyen_ts,-1 tb_tl_tamngung ,-1 tb_tl_tamngung_t1, -1 tb_dang_th_chuahen, -1 tb_dang_th_trehen ,
+        -1 tb_dang_th_quaky, -1 tb_chuacham,-1 tb_dacham_chua_dh, -1 tb_ton_duoi72,-1 tb_ton_tren72,-1 tb_dang_th_chuahen_t1, 
+        -1 tb_dang_th_trehen_t1 ,-1 tb_dang_th_quaky_t1, -1 tb_chuacham_t1,-1 tb_dacham_chua_dh_t1, -1 tb_ton_duoi72_t1,-1 tb_ton_tren72_t1
+        from dhsx.solieu_dashboard_coe_brtt partition for (28)
+        union all
+        select '1_2.MYVNPT' as kenh, -1 tb_can_gh, 
+        sum(case when kpi_name = 'SL_BRTT_GH_ONLINE_MYVNPT_TC_COE' then dl_thang else 0 end) tb_thanhcong
+        ,sum(case when kpi_name = 'SL_BRTT_GH_ONLINE_MYVNPT_TC_T1_COE' then dl_thang else 0 end) tb_thanhcongt1
+        ,-1 tb_chuyen_ts, -1 tb_chuyen_ts_t1,-1 tb_tl_tamngung, -1 tb_tl_tamngung_t1, -1 tb_dang_th_chuahen, -1 tb_dang_th_trehen,
+        -1 tb_dang_th_quaky, -1 tb_chuacham , -1 tb_dacham_chua_dh, -1 tb_ton_duoi72 , -1 tb_ton_tren72,-1 tb_dang_th_chuahen_t1, 
+        -1 tb_dang_th_trehen_t1,-1 tb_dang_th_quaky_t1, -1 tb_chuacham_t1 , -1 tb_dacham_chua_dh_t1, -1 tb_ton_duoi72_t1 , -1 tb_ton_tren72_t1
+        from dhsx.solieu_dashboard_coe_brtt partition for (28)
+        union all
+        select '2.OUTBOUND' as kenh, 
+        sum(case when kpi_name = 'SL_BRTT_GH_ONL_COE' then dl_thang else 0 end) tb_can_gh, 
+        sum(case when kpi_name = 'SL_BRTT_GH_TC_OB_COE' then dl_thang else 0 end) tb_thanhcong
+        ,sum(case when kpi_name = 'SL_BRTT_GH_TC_OB_T1_COE' then dl_thang else 0 end) tb_thanhcongt1
+        ,sum(case when kpi_name = 'SL_BRTT_GH_NO_TC_TS_OB_COE' then dl_thang else 0 end) tb_chuyen_ts
+        ,sum(case when kpi_name = 'SL_BRTT_GH_NO_TC_TS_OB_T1_COE' then dl_thang else 0 end) tb_chuyen_ts_t1
+        ,sum(case when kpi_name = 'SL_BRTT_TAMNGUNGYC_OB_COE' then dl_thang else 0 end) tb_tl_tamngung
+        ,sum(case when kpi_name = 'SL_BRTT_TAMNGUNGYC_OB_LK_T1_COE' then dl_thang else 0 end) tb_tl_tamngung_t1
+        ,sum(case when kpi_name = 'SL_BRTT_DH_CHUAHENTT_OB_COE' then dl_thang else 0 end) tb_dang_th_chuahen
+        ,sum(case when kpi_name = 'SL_BRTT_DH_TREHEN_OB_COE' then dl_thang else 0 end) tb_dang_th_trehen
+        ,sum(case when kpi_name = 'SL_BRTT_QUAKY_DAY_OFFLINE_OB_COE' then dl_thang else 0 end) tb_dang_th_quaky
+        ,sum(case when kpi_name = 'SL_BRTT_CHUACHAM_ONL_COE' then dl_thang else 0 end) tb_chuacham
+        ,sum(case when kpi_name = 'SL_BRTT_IPCC_DACHAM_CHUA_DH_COE' then dl_thang else 0 end) tb_dacham_chua_dh
+        ,-1 tb_ton_duoi72 , -1 tb_ton_tren72,
+        sum(case when kpi_name = 'SL_BRTT_DH_CHUAHENTT_OB_T1_COE' then dl_thang else 0 end) tb_dang_th_chuahen_t1
+        ,sum(case when kpi_name = 'SL_BRTT_DH_TREHEN_OB_T1_COE' then dl_thang else 0 end) tb_dang_th_trehen_t1
+        ,sum(case when kpi_name = 'SL_BRTT_QUAKY_DAY_OFFLINE_OB_T1_COE' then dl_thang else 0 end) tb_dang_th_quaky_t1
+        ,sum(case when kpi_name = 'SL_BRTT_CHUACHAM_ONL_T1_COE' then dl_thang else 0 end) tb_chuacham_t1
+        ,sum(case when kpi_name = 'SL_BRTT_IPCC_DACHAM_CHUA_DH_T1_COE' then dl_thang else 0 end) tb_dacham_chua_dh_t1
+        ,-1 tb_ton_duoi72_t1 , -1 tb_ton_tren72_t1
+        from dhsx.solieu_dashboard_coe_brtt partition for (28)
+        union all
+        select '3.OFFLINE' as kenh, -1 tb_can_gh,
+        sum(case when kpi_name = 'SL_BRTT_GH_TC_OFF_COE' then dl_thang else 0 end) tb_thanhcong
+        ,sum(case when kpi_name = 'SL_BRTT_GH_TC_OFF_T1_COE' then dl_thang else 0 end) tb_thanhcongt1
+        ,sum(case when kpi_name = 'SL_BRTT_GH_NO_TC_TS_OFF_COE' then dl_thang else 0 end) tb_chuyen_ts
+        ,sum(case when kpi_name = 'SL_BRTT_GH_NO_TC_TS_OFF_T1_COE' then dl_thang else 0 end) tb_chuyen_ts_t1
+        ,sum(case when kpi_name = 'SL_BRTT_TAMNGUNGYC_OFF_COE' then dl_thang else 0 end) tb_tl_tamngung
+        ,sum(case when kpi_name = 'SL_BRTT_TAMNGUNGYC_OFF_LK_T1_COE' then dl_thang else 0 end) tb_tl_tamngung_t1
+        ,sum(case when kpi_name = 'SL_BRTT_DH_CHUAHENTT_OFF_COE' then dl_thang else 0 end) tb_dang_th_chuahen
+        ,sum(case when kpi_name = 'SL_BRTT_DH_TREHEN_OFF_COE' then dl_thang else 0 end) tb_dang_th_trehen
+        ,sum(case when kpi_name = 'SL_BRTT_QUAKY_DAY_OFFLINE_OFF_COE' then dl_thang else 0 end) tb_dang_th_quaky
+        ,-1 tb_chuacham
+        ,-1 tb_dacham_chua_dh
+        ,sum(case when kpi_name = 'SL_BRTT_OFF_TON_DUOI72H_OFF_COE' then dl_thang else 0 end) tb_ton_duoi72
+        ,sum(case when kpi_name = 'SL_BRTT_OFF_TON_TREN72H_TTKD_COE' then dl_thang else 0 end) tb_ton_tren72
+        ,sum(case when kpi_name = 'SL_BRTT_DH_CHUAHENTT_OFF_T1_COE' then dl_thang else 0 end) tb_dang_th_chuahen_t1
+        ,sum(case when kpi_name = 'SL_BRTT_DH_TREHEN_OFF_T1_COE' then dl_thang else 0 end) tb_dang_th_trehen_t1
+        ,sum(case when kpi_name = 'SL_BRTT_QUAKY_DAY_OFFLINE_OFF_T1_COE' then dl_thang else 0 end) tb_dang_th_quaky_t1
+        ,-1 tb_chuacham_t1
+        ,-1 tb_dacham_chua_dh_t1
+        ,sum(case when kpi_name = 'SL_BRTT_OFF_TON_DUOI72H_OFF_T1_COE' then dl_thang else 0 end) tb_ton_duoi72_t1
+        ,sum(case when kpi_name = 'SL_BRTT_OFF_TON_TREN72H_TTKD_T1_COE' then dl_thang else 0 end) tb_ton_tren72_t1
+        from dhsx.solieu_dashboard_coe_brtt partition for (28)
+        union all 
+        select '4.DGD' as kenh, -1 tb_can_gh,
+        sum(case when kpi_name = 'SL_BRTT_GH_TC_DGD_COE' then dl_thang else 0 end) tb_thanhcong,
+        sum(case when kpi_name = 'SL_BRTT_GH_TC_DGD_T1_COE' then dl_thang else 0 end) tb_thanhcongt1
+        ,sum(case when kpi_name = 'SL_BRTT_GH_NO_TC_TS_DGD_COE' then dl_thang else 0 end) tb_chuyen_ts
+        ,sum(case when kpi_name = 'SL_BRTT_GH_NO_TC_TS_DGD_T1_COE' then dl_thang else 0 end) tb_chuyen_ts_t1
+        ,sum(case when kpi_name = 'SL_BRTT_TAMNGUNGYC_DGD_COE' then dl_thang else 0 end) tb_tl_tamngung
+        ,sum(case when kpi_name = 'SL_BRTT_TAMNGUNGYC_DGD_LK_T1_COE' then dl_thang else 0 end) tb_tl_tamngung_t1
+        ,sum(case when kpi_name = 'SL_BRTT_DH_CHUAHENTT_DGD_COE' then dl_thang else 0 end) tb_dang_th_chuahen
+        ,sum(case when kpi_name = 'SL_BRTT_DH_TREHEN_DGD_COE' then dl_thang else 0 end) tb_dang_th_trehen
+        ,sum(case when kpi_name = 'SL_BRTT_QUAKY_DAY_OFFLINE_DGD_COE' then dl_thang else 0 end) tb_dang_th_quaky
+        ,-1 tb_chuacham
+        ,-1 tb_dacham_chua_dh
+        ,-1 tb_ton_duoi72
+        ,-1 tb_ton_tren72
+        ,sum(case when kpi_name = 'SL_BRTT_DH_CHUAHENTT_DGD_T1_COE' then dl_thang else 0 end) tb_dang_th_chuahen_t1
+        ,sum(case when kpi_name = 'SL_BRTT_DH_TREHEN_DGD_T1_COE' then dl_thang else 0 end) tb_dang_th_trehen_t1
+        ,sum(case when kpi_name = 'SL_BRTT_QUAKY_DAY_OFFLINE_DGD_T1_COE' then dl_thang else 0 end) tb_dang_th_quaky_t1
+        ,-1 tb_chuacham_t1
+        ,-1 tb_dacham_chua_dh_t1
+        ,-1 tb_ton_duoi72_t1
+        ,-1 tb_ton_tren72_t1
+        
+        from dhsx.solieu_dashboard_coe_brtt partition for (28)
+        union all
+        select '5.TTKD' as kenh, -1 tb_can_gh, 
+        sum(case when kpi_name = 'SL_BRTT_GHTC_TTKD_COE' then dl_thang else 0 end) tb_thanhcong
+        ,sum(case when kpi_name = 'SL_BRTT_GHTC_TTKD_T1_COE' then dl_thang else 0 end) tb_thanhcongt1
+        ,sum(case when kpi_name = 'SL_BRTT_GH_NO_TC_TS_TTKD_COE' then dl_thang else 0 end) tb_chuyen_ts
+        ,sum(case when kpi_name = 'SL_BRTT_GH_NO_TC_TS_TTKD_T1_COE' then dl_thang else 0 end) tb_chuyen_ts_t1
+        ,sum(case when kpi_name = 'SL_BRTT_TAMNGUNGYC_TTKD_COE' then dl_thang else 0 end) tb_tl_tamngung
+        ,sum(case when kpi_name = 'SL_BRTT_TAMNGUNGYC_TTKD_LK_T1_COE' then dl_thang else 0 end) tb_tl_tamngung_t1
+        ,sum(case when kpi_name = 'SL_BRTT_DH_CHUAHENTT_TTKD_COE' then dl_thang else 0 end) tb_dang_th_chuahen
+        ,sum(case when kpi_name = 'SL_BRTT_DH_TREHEN_TTKD_COE' then dl_thang else 0 end) tb_dang_th_trehen
+        ,sum(case when kpi_name = 'SL_BRTT_QUAKY_DAY_OFFLINE_TTKD_COE' then dl_thang else 0 end) tb_dang_th_quaky
+        ,-1 tb_chuacham
+        ,-1 tb_dacham_chua_dh
+        ,sum(case when kpi_name = 'SL_BRTT_OFF_TON_DUOI72H_TTKD_COE' then dl_thang else 0 end) tb_ton_duoi72
+        ,sum(case when kpi_name = 'SL_BRTT_OFF_TON_TREN72H_TTKD_COE' then dl_thang else 0 end) tb_ton_tren72
+        ,sum(case when kpi_name = 'SL_BRTT_DH_CHUAHENTT_TTKD_T1_COE' then dl_thang else 0 end) tb_dang_th_chuahen_1
+        ,sum(case when kpi_name = 'SL_BRTT_DH_TREHEN_TTKD_T1_COE' then dl_thang else 0 end) tb_dang_th_trehen_t1
+        ,sum(case when kpi_name = 'SL_BRTT_QUAKY_DAY_OFFLINE_TTKD_T1_COE' then dl_thang else 0 end) tb_dang_th_quaky_t1
+        ,-1 tb_chuacham_t1
+        ,-1 tb_dacham_chua_dh_t1
+        ,sum(case when kpi_name = 'SL_BRTT_OFF_TON_DUOI72H_TTKD_T1_COE' then dl_thang else 0 end) tb_ton_duoi72_t1
+        ,sum(case when kpi_name = 'SL_BRTT_OFF_TON_TREN72H_TTKD_T1_COE' then dl_thang else 0 end) tb_ton_tren72_t1
+        from dhsx.solieu_dashboard_coe_brtt partition for (28)
+        union all
+        select '6.TTVT' as kenh, -1 tb_can_gh,
+        sum(case when kpi_name = 'SL_BRTT_GH_TC_TTVT_COE' then dl_thang else 0 end) tb_thanhcong
+        ,sum(case when kpi_name = 'SL_BRTT_GH_TC_TTVT_T1_COE' then dl_thang else 0 end) tb_thanhcongt1
+        ,sum(case when kpi_name = 'SL_BRTT_GH_NO_TC_TS_TTVT_COE' then dl_thang else 0 end) tb_chuyen_ts
+        ,sum(case when kpi_name = 'SL_BRTT_GH_NO_TC_TS_TTVT_T1_COE' then dl_thang else 0 end) tb_chuyen_ts_t1
+        ,sum(case when kpi_name = 'SL_BRTT_TAMNGUNGYC_TTVT_COE' then dl_thang else 0 end) tb_tl_tamngung
+        ,sum(case when kpi_name = 'SL_BRTT_TAMNGUNGYC_TTVT_COE_LK_T1' then dl_thang else 0 end) tb_tl_tamngung_t1
+        ,sum(case when kpi_name = 'SL_BRTT_DH_CHUAHENTT_TTVT_COE' then dl_thang else 0 end) tb_dang_th_chuahen
+        ,sum(case when kpi_name = 'SL_BRTT_DH_TREHEN_TTVT_COE' then dl_thang else 0 end) tb_dang_th_trehen
+        ,sum(case when kpi_name = 'SL_BRTT_QUAKY_DAY_OFFLINE_TTVT_COE' then dl_thang else 0 end) tb_dang_th_quaky
+        ,-1 tb_chuacham
+        ,-1 tb_dacham_chua_dh
+        ,-1 tb_ton_duoi72
+        ,-1 tb_ton_tren72
+        ,sum(case when kpi_name = 'SL_BRTT_DH_CHUAHENTT_TTVT_T1_COE' then dl_thang else 0 end) tb_dang_th_chuahen_t1
+        ,sum(case when kpi_name = 'SL_BRTT_DH_TREHEN_TTVT_T1_COE' then dl_thang else 0 end) tb_dang_th_trehen_t1
+        ,sum(case when kpi_name = 'SL_BRTT_QUAKY_DAY_OFFLINE_TTVT_T1_COE' then dl_thang else 0 end) tb_dang_th_quaky_t1
+        ,-1 tb_chuacham_t1
+        ,-1 tb_dacham_chua_dh_t1
+        ,-1 tb_ton_duoi72_t1
+        ,-1 tb_ton_tren72_t1
+        from dhsx.solieu_dashboard_coe_brtt partition for (28)
+        union all
+        select '7.HTKH' as kenh, -1 tb_can_gh,
+        sum(case when kpi_name = 'SL_BRTT_GH_TC_TTHTKH_COE' then dl_thang else 0 end) tb_thanhcong
+        ,sum(case when kpi_name = 'SL_BRTT_GH_TC_TTHTKH_T1_COE' then dl_thang else 0 end) tb_thanhcongt1
+        ,sum(case when kpi_name = 'SL_BRTT_GH_NO_TC_TS_TTHTKH_COE' then dl_thang else 0 end) tb_chuyen_ts
+        ,sum(case when kpi_name = 'SL_BRTT_GH_NO_TC_TS_TTHTKH_LK_T1_COE' then dl_thang else 0 end) tb_chuyen_ts_t1
+        ,sum(case when kpi_name = 'SL_BRTT_TAMNGUNGYC_TTHTKH_COE' then dl_thang else 0 end) tb_tl_tamngung
+        ,sum(case when kpi_name = 'SL_BRTT_TAMNGUNGYC_TTHTKH_T1_COE' then dl_thang else 0 end) tb_tl_tamngung_t1
+        ,sum(case when kpi_name = 'SL_BRTT_DH_CHUAHENTT_TTHTKH_COE' then dl_thang else 0 end) tb_dang_th_chuahen
+        ,sum(case when kpi_name = 'SL_BRTT_DH_TREHEN_TTHTKH_COE' then dl_thang else 0 end) tb_dang_th_trehen
+        ,sum(case when kpi_name = 'SL_BRTT_QUAKY_DAY_OFFLINE_TTHTKH_COE' then dl_thang else 0 end) tb_dang_th_quaky
+        ,-1 tb_chuacham
+        ,-1 tb_dacham_chua_dh
+        ,-1 tb_ton_duoi72
+        , -1 tb_ton_tren72
+        ,sum(case when kpi_name = 'SL_BRTT_DH_CHUAHENTT_TTHTKH_T1_COE' then dl_thang else 0 end) tb_dang_th_chuahen_t1
+        ,sum(case when kpi_name = 'SL_BRTT_DH_TREHEN_TTHTKH_T1_COE' then dl_thang else 0 end) tb_dang_th_trehen_t1
+        ,sum(case when kpi_name = 'SL_BRTT_QUAKY_DAY_OFFLINE_TTHTKH_T1_COE' then dl_thang else 0 end) tb_dang_th_quaky_t1
+        ,-1 tb_chuacham_t1
+        ,-1 tb_dacham_chua_dh_t1
+        ,-1 tb_ton_duoi72_t1
+        , -1 tb_ton_tren72_t1
+        from dhsx.solieu_dashboard_coe_brtt partition for (28)
+        
+) group by kenh
+order by kenh ASC
+;
