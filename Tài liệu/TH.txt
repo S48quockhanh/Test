@@ -1,0 +1,113 @@
+WITH LD_TH_TMP AS
+                (
+                    SELECT
+                        phieu_id,
+                        id_ttvt_diaban,
+                        ten_ttvt_diaban,
+                        id_tkt_diaban,
+                        ten_tkt_diaban,
+                        khuvuc_id,
+                        ten_kv,
+                        ngay_ht,
+                        CASE
+                            WHEN
+                                nghiemthu_id IS NULL 
+                            THEN
+                                0
+                            ELSE
+                            (
+                                CASE
+                                    WHEN
+                                        ket_qua = 2
+                                    THEN
+                                        0
+                                    ELSE
+                                        1
+                                END
+                            )
+                        END nghiemthu,
+                        ket_qua
+                    FROM
+                    (
+                        SELECT DISTINCT
+                            a.phieu_id,
+                            a.id_ttvt_diaban,
+                            a.ten_ttvt_diaban,
+                            a.id_tkt_diaban,
+                            a.ten_tkt_diaban,
+                            a.khuvuc_id,
+                            a.ten_kv,
+                            TRUNC(a.ngay_ht) ngay_ht,
+                            b.nghiemthu_id,
+                            b.ket_qua
+                        FROM
+                            autox.OMC_NTHU_DULIEU_CT@vdds_bhst a
+                        LEFT JOIN
+                        (
+                            SELECT
+                                phieu_id,
+                                nghiemthu_id,
+                                ket_qua
+                            FROM
+                            (   SELECT
+                                    nt.phieu_id,
+                                    nt.nghiemthu_id,
+                                    nt.ket_qua,
+                                    DENSE_RANK() OVER
+                                    (
+                                        PARTITION BY
+                                            nt.phieu_id
+                                        ORDER BY
+                                            nt.nghiemthu_id DESC
+                                    ) rnk
+                                 FROM autox.OMC_NTHU_HINHANH@vdds_bhst nt
+                            ) c
+                            WHERE c.rnk = 1
+                        ) b
+                        ON a.phieu_id = b.phieu_id
+                        WHERE
+                            a.id_ttvt_diaban IS NOT NULL AND 
+                            
+                           ngay_ht >= to_date('202502','yyyymm')  AND  ngay_ht < last_day(to_date('202502','yyyymm')) +1
+                    )
+                )
+                
+
+---------tong hop ------------------            
+SELECT  
+    th.*,
+    ROUND(NVL(th.TB_DA_NT * 100 / NULLIF(th.TB_CAN_NT, 0), 0), 2) AS TI_LE_NT,
+    ROUND(NVL(th.NT_DAT * 100 / NULLIF(th.TB_DA_NT, 0), 0), 2) AS TI_LE_DAT
+FROM (
+    SELECT  
+        k.ttvt_id_goc,
+        CASE 
+            WHEN GROUPING(k.tenkv_ttvt) = 1 AND GROUPING(k.tenkv_doivt) = 1 ---g?p tr? 1 , ko g?p tr? 0
+                THEN 'Tổng cộng'  
+            WHEN GROUPING(k.tenkv_ttvt) = 0 AND GROUPING(k.tenkv_doivt) = 1 
+                THEN 'Tổng cộng trong ' || k.tenkv_ttvt  
+            ELSE k.tenkv_ttvt  
+        END AS tenkv_ttvt,
+        CASE 
+            WHEN GROUPING(k.tenkv_doivt) = 1 THEN ' '  
+            ELSE k.tenkv_doivt  
+        END AS tenkv_doivt,
+        SUM(CASE WHEN t.phieu_id IS NOT NULL THEN 1 ELSE 0 END) AS TB_CAN_NT, 
+        SUM(CASE WHEN t.nghiemthu = 1 AND t.ket_qua IS NOT NULL THEN 1 ELSE 0 END) AS TB_DA_NT,
+        SUM(CASE WHEN t.nghiemthu = 1 AND t.ket_qua = 1 THEN 1 ELSE 0 END) AS NT_DAT,
+        SUM(CASE WHEN t.nghiemthu = 1 AND t.ket_qua = 0 THEN 1 ELSE 0 END) AS NT_KHONG_DAT,
+        CASE 
+            WHEN GROUPING(k.tenkv_ttvt) = 1 AND GROUPING(k.tenkv_doivt) = 1 THEN 0  
+            WHEN GROUPING(k.tenkv_ttvt) = 0 AND GROUPING(k.tenkv_doivt) = 1 THEN 1  
+            ELSE 2  
+        END AS sort_order  
+    FROM LD_TH_TMP t
+    JOIN dulieu.khuvuc_px_ttvt k ON k.khuvuc_id = t.khuvuc_id
+    WHERE 1=1 and ttvt_id_goc = 60
+    GROUP BY GROUPING SETS (
+        (k.ttvt_id_goc, k.tenkv_ttvt, k.tenkv_doivt), -- D? li?u chi ti?t
+        (k.ttvt_id_goc, k.tenkv_ttvt), -- T?ng c?p tenkv_ttvt
+        () -- T?ng t?t c?
+    )
+) th
+ORDER BY th.ttvt_id_goc, th.sort_order, th.tenkv_ttvt NULLS LAST, th.tenkv_doivt NULLS LAST;

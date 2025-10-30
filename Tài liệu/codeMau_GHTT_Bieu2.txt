@@ -1,0 +1,550 @@
+create or replace PROCEDURE proc_SL_BRTT_GH_COE_namlbh (
+            P_PHANVUNG_ID NUMBER DEFAULT 28
+    )
+    is
+        v_sql_del varchar2(32000);
+        v_sql_ins varchar2(32000);
+        v_sql_ins2 varchar2(32000);
+        p_thang number := to_char(sysdate,'yyyymm');
+        p_ngay number := to_char(sysdate-1,'yyyymmdd');
+        p_stt number := 39;
+        p_kpi_name varchar2(100) := 'SL_BRTT_GH_COE';
+        rows_inserted  NUMBER;
+        rows_deleted  NUMBER;
+        error_message  VARCHAR2(4000);
+        start_time     TIMESTAMP;
+        end_time       TIMESTAMP;
+        exec_time      INTERVAL DAY TO SECOND;
+    begin
+        start_time := SYSTIMESTAMP; -- Lấy thời điểm bắt đầu
+        v_sql_del:='delete from report.SOLIEU_DASHBOARD_COE subpartition for ('||p_phanvung_id||', '||p_thang||')
+                    where kpi_name = '''||p_kpi_name||'''
+                    and ngay = to_date('''||p_ngay||''',''YYYYMMDD'')
+                    ';
+        DBMS_OUTPUT.PUT_LINE(v_sql_del);
+        v_sql_ins:=
+        'INSERT INTO report.SOLIEU_DASHBOARD_COE (
+            PHANVUNG_ID, MATINH, STT, KPI_NAME, THANG, NGAY, THOIGIAN_CHOT, 
+            DL_NGAY, DL_THANG, DL_NAM, THANG_PSC, THANG_THU, GHICHU, 
+            KHDN, DL_NAM_TRUOC, LOAI_DL, NHANVIEN_ID, MA_NV, TEN_NV, 
+            LOAINV_ID, LOAIDV_ID_C2, DONVI_ID_C2, MA_DV_C2, TEN_DV_C2, 
+            LOAIDV_ID_C3, DONVI_ID_C3, MA_DV_C3, TEN_DV_C3, SUDUNG
+        )
+        with 
+        nv_khuvuc as(
+                SELECT khuvuc_id
+                , max(decode(loainv_id,51,nhanvien_id)) nhanvien_id_kt
+                , max(decode(loainv_id,51,ma_nv)) ma_nv_kt
+                , max(decode(loainv_id,51,ten_nv)) ten_nv_kt
+                , max(decode(loainv_id,52,nhanvien_id)) nhanvien_id_kd
+                , max(decode(loainv_id,52,ma_nv)) ma_nv_kd
+                , max(decode(loainv_id,52,ten_nv)) ten_nv_kd
+                FROM (
+                        select distinct nv.nhanvien_id, nv.ma_nv,  nv.ten_nv || '' - ['' || kv.ten_kv || '']''  ten_nv, kv.khuvuc_id, a.loainv_id
+                        , row_number() over (partition by kv.khuvuc_id, a.loainv_id order by nv.nhanvien_id asc, nhiemvu asc) rn
+                        , nhiemvu
+                        from css.khuvuc_nv a,
+                        css.khuvuc kv,
+                        admin.nhanvien nv
+                        where a.phanvung_id = '||p_phanvung_id||'
+                        and kv.phanvung_id = '||p_phanvung_id||'
+                        and nv.phanvung_id = '||p_phanvung_id||'
+                        and a.nhanvien_id = nv.nhanvien_id
+                        and a.khuvuc_id = kv.khuvuc_id
+                        and a.loaikv_id = 4
+                        and a.loainv_id in (51,52) --52     
+                )where rn=1
+                group by khuvuc_id
+        )
+        , can_gh as(
+             select  
+                    pbh_id, donvi_id,thang_kt, thuebao_id, khachhang_id, thanhtoan_id, ma_tb, ngay_ktdc, ngay_insert
+                     , so_dt, sdt_lh, ma_tt, doivt_id, khuvuc_id 
+             from report.ghtt_ds_thuebao partition for ('||p_phanvung_id||') a 
+             where THANG_KT = to_date('''||P_THANG||''',''yyyymm'') and ko_theodoi = 0                    
+        ) 
+        
+        , gh_tcdc as
+        (
+           SELECT
+                    a.thuebao_id, a.dichvuvt_id, a.loaitb_id, a.congvan_id, a.ngay_dk, a.rkm_id, a.ngay_bddc, a.ngay_ktdc
+                    , a.ngay_huy, a.ngay_thoai, nvl(nvl(a.ngay_huy,a.Ngay_Thoai),ngay_ktdc) ngay_ktdc_tt
+                    , row_number() over (partition by thuebao_id order by rkm_id asc) tt_tcdc
+                    , ''db_datcoc'' nguondb, a.hieuluc, a.ttdc_id, a.cuoc_dc --, a.nhom_datcoc_id
+                    , a.thang_huy, a.thang_bd, a.thang_kt, a.thang_bd_mg, a.thang_kt_mg
+                    , a.chitietkm_id, ctkm.huong_dc sothang, km.ten_Km, ctkm.ten_ctkm
+            from  css.db_datcoc partition for ('||p_phanvung_id||') a
+            join css.ct_khuyenmai partition for ('||p_phanvung_id||') ctkm on ctkm.chitietkm_id = a.chitietkm_id and ctkm.phanvung_id='||p_phanvung_id||'
+            join css.khuyenmai km on km.phanvung_id = '||p_phanvung_id||'  and km.khuyenmai_id = ctkm.khuyenmai_id 
+            where ( (a.ngay_thoai is null and to_char(add_months(to_date('''||P_THANG||''',''yyyymm''),1),''yyyymm'') between thang_bd and thang_kt )
+                    or (a.ngay_thoai is not null and to_char(add_months(to_date('''||P_THANG||''',''yyyymm''),1),''yyyymm'') between thang_bd and to_char(ngay_thoai-1,''yyyymm'') )
+                   ) 
+                and a.cuoc_dc>0 and km.loai_km = 1 -- đặt cọc
+                and exists (select 1 from can_gh where thuebao_id=a.thuebao_id)-- and ngay_ktdc < a.ngay_ktdc)
+                and a.ngay_bddc is not null
+         ) --SELECT * FROM gh_tcdc;
+        ,gh_tckm as
+        (
+            select 
+                    a.thuebao_id, e.dichvuvt_id dichvuvt_id, e.loaitb_id loaitb_id, km.congvan_id, e.ngay_tt ngay_dk, rkm_id, ngay_bddc, ngay_ktdc, ngay_huy, NGAY_THOAI, nvl(nvl(ngay_huy,NGAY_THOAI),ngay_ktdc) ngay_ktdc_tt
+                    , row_number() over (partition by a.thuebao_id order by rkm_id asc) tt_tckm
+                    , ''khuyenmai_dbtb'' nguondb, a.hieuluc, a.ttdc_id, a.datcoc_csd --, a.nhom_datcoc_id
+                    , a.thang_huy, a.thang_bd, a.thang_kt, a.thang_bddc, a.thang_ktdc   
+                    , a.chitietkm_id, ctkm.huong_dc sothang, km.ten_Km, ctkm.ten_ctkm
+            from  css.khuyenmai_dbtb partition for ('||p_phanvung_id||') a
+            join css.khuyenmai km on km.phanvung_id = '||p_phanvung_id||'  and km.khuyenmai_id = a.khuyenmai_id  
+            join css.ct_khuyenmai partition for ('||p_phanvung_id||') ctkm on ctkm.chitietkm_id = a.chitietkm_id  and ctkm.phanvung_id='||p_phanvung_id||'
+            left join css.hd_thuebao partition for ('||p_phanvung_id||') e on e.hdtb_id = a.hdtb_id and e.phanvung_id =  a.phanvung_id 
+            where ( (a.ngay_thoai is null and to_char(add_months(to_date('''||P_THANG||''',''yyyymm''),1),''yyyymm'') between a.thang_bddc and a.thang_ktdc)
+                     or (a.ngay_thoai is not null and to_char(add_months(to_date('''||P_THANG||''',''yyyymm''),1),''yyyymm'') between a.thang_bddc and to_char(ngay_thoai-1,''yyyymm'') )
+                   )   
+                  and a.ngay_bddc is not null and a.datcoc_csd>0
+                  and km.loai_km = 1 -- đặt cọc
+                  and exists (select 1 from can_gh where thuebao_id=a.thuebao_id)
+                  and not exists (select 1 from gh_tcdc where thuebao_id=a.thuebao_id )
+        )   --SELECT count(*) FROM   gh_tckm;   
+         , gh_thanhcong as
+        (
+            select * from gh_tcdc where tt_tcdc=1
+            union all
+            select * from gh_tckm where tt_tckm=1
+        ) 
+        , ghtt_kq as
+        (
+            --SELECT /*+ PARALLEL(db, 4) */
+            SELECT
+                    a.pbh_id, dv1.ma_dv ma_pbh, dv1.ten_dv ten_pbh
+                    , dv.donvi_id, dv.ma_dv, dv.ten_dv
+                    , dv.donvi_id_con doivt_id, dv.ma_dv_con ma_doivt, dv.ten_dv_con ten_doivt
+                    , a.thang_kt, to_char(a.thang_kt,''yyyymmdd'') thang_ktdc
+                    , a.thuebao_id, decode(plkh.loai,0, ''KHCN'', 1, ''KHDN'') doituong 
+                    , a.khachhang_id, a.thanhtoan_id, db.ma_tb, a.ngay_ktdc, a.ngay_insert
+                    , a.so_dt, a.sdt_lh, a.ma_tt, a.khuvuc_id, b.congvan_id congvan_id_sau
+                    , b.ngay_dk ngay_dk_sau, b.rkm_id rkm_id_sau, b.ngay_bddc ngay_bddc_sau
+                    , b.ngay_ktdc ngay_ktdc_sau, b.ngay_huy ngay_huy_sau
+                    , b.ngay_thoai ngay_thoai_sau, b.thang_huy thang_huy_sau, b.nguondb nguondb_sau
+                    , b.cuoc_dc tien_dc, b.sothang, b.ten_Km, b.ten_ctkm
+                    , decode(b.ngay_bddc,null,0,1) ghtt_thanhcong 
+                    , db.trangthaitb_id, db.ten_tb, db.diachi_ld, db.ngay_td , cq.chuquan_id
+                    , db.dichvuvt_id, db.loaitb_id, b.ngay_ktdc_tt
+            FROM can_gh a
+            join css.db_thuebao partition for ('||p_phanvung_id||') db on db.thuebao_id=a.thuebao_id and db.loaitb_id in (58,61,171,210,274,222,224)
+            join css.db_adsl partition for ('||p_phanvung_id||') cq on cq.thuebao_id = a.thuebao_id 
+                    and cq.phanvung_id = '||p_phanvung_id||'  
+                    '||case when p_phanvung_id = 26 then '' 
+                        else ' and cq.phanvung_id = '||p_phanvung_id||'  
+                               and cq.chuquan_id in ('||case when p_phanvung_id=28 then '145, 264, 266'
+                                                             else 'select chuquan_id from css.chuquan where tinh_id='||p_phanvung_id end||')'
+                    end||'
+            join css.db_khachhang partition for ('||P_PHANVUNG_ID||') kh on kh.phanvung_id='||P_PHANVUNG_ID||' and kh.khachhang_id=db.khachhang_id
+            join css.phanloai_kh plkh on kh.phanloaikh_id=plkh.phanloaikh_id
+            left join gh_thanhcong b on a.thuebao_id=b.thuebao_id and b.ngay_ktdc>=last_day(to_date('''||P_THANG||''',''yyyymm''))+1 --and a.ngay_ktdc<=b.ngay_bddc
+            left join admin.donvi dv1 on dv1.phanvung_id='||p_phanvung_id||'  and a.pbh_id=dv1.donvi_id
+            left join CSS.DBTB_DV PARTITION FOR('||P_PHANVUNG_ID||') dbdv on dbdv.phanvung_id='||P_PHANVUNG_ID||' and dbdv.loaidv_id=5 and dbdv.kieudv_id=2 and dbdv.thuebao_id=a.thuebao_id
+            left join (
+                            SELECT level, a.phanvung_id, a.donvi_id, a.ma_dv, a.ten_dv
+                            , prior donvi_id donvi_id_con
+                            , prior ma_dv ma_dv_con
+                            , prior ten_dv ten_dv_con
+                            , CONNECT_BY_ROOT(a.donvi_id) donvi_id_dbdv --, SYS_CONNECT_BY_PATH(a.ten_dv, ''/'') duongdan
+                            FROM admin.donvi a 
+                            where phanvung_id='||p_phanvung_id||'
+                            and exists (SELECT 1 FROM ADMIN.DONVI_LDV b where a.donvi_id=b.donvi_id and b.loaidv_id = 3)
+                            START WITH a.donvi_id in (SELECT donvi_id FROM CSS.DBTB_DV PARTITION FOR('||p_phanvung_id||') where loaidv_id=5 and kieudv_id=2)
+                            CONNECT BY PRIOR a.donvi_cha_id = a.donvi_id
+                       ) dv on dv.donvi_id_dbdv=dbdv.donvi_id 
+        ) 
+        , ghtt_dh_dth as(
+                SELECT * FROM (
+                        SELECT a.* 
+                                , case when tinhtrang_id_tb=5 then ''TB_THANHLY''
+                                        when tinhtrang_id_tb=3 and loaihd_id in (8,31,32) and tthd_id <> 6 then ''TB_DONHANG_DTH''
+                                        when tinhtrang_id_tb=3 and loaihd_id = 8 and tthd_id = 6 then ''TB_TRASAU(TB_DOITOCDO_ADSL)''
+                                        when tinhtrang_id_tb=3 and loaihd_id = 17 then ''TB_TRASAU(PHIEU_TP)''
+                                        when tinhtrang_id_tb=2 then ''TB_TAMNGUNG''
+                                  end tinhtrang_tb
+                
+                                , row_number() over (partition by thuebao_id, tinhtrang_id_tb order by nvl(hdkh_id,0) desc) rn1
+                                , row_number() over (partition by thuebao_id order by nvl(hdkh_id,0) desc) rn2
+                                , null loai
+                        FROM (
+                                SELECT 
+                                ds.ghtt_thanhcong, hdtb.thuebao_id 
+                                , hdkh.hdkh_id, hdtb.hdtb_id, hdkh.ma_gd, hdkh.loaihd_id, lhd.ma_loaihd
+                                , hdkh.ngay_yc, hdtb.kieuld_id, hdtb.tthd_id, nvl(hdtb.ngay_ht, hdtb.ngay_ins) ngay_ht, hdkh.nhanvien_id nhanvien_id_taodh
+                                , case 
+                                    when hdkh.hdkh_id is not null and hdkh.loaihd_id=4 and hdtb.tthd_id=6 and ds.trangthaitb_id in (7,9) then 5 --''TB_THANHLY''
+                                    when hdkh.hdkh_id is not null and hdkh.loaihd_id in (8,31,32) and hdtb.tthd_id<>6 then 3 --''TB_DONHANG_DTH''
+                                    when hdkh.hdkh_id is not null and hdkh.loaihd_id=8 and hdtb.tthd_id=6 then 3 --''TB_TRASAU(TB_DOITOCDO_ADSL)''
+                                    when hdkh.hdkh_id is not null and hdkh.loaihd_id=17 then 3 --''TB_TRASAU(PHIEU_TP)''
+                                    when hdkh.hdkh_id is not null and hdkh.loaihd_id=7 and hdtb.tthd_id=6 and ds.trangthaitb_id = 6 then 2 --''TB_TAMNGUNG''
+                                end tinhtrang_id_tb
+                                FROM ghtt_kq ds                 
+                                left join css.hd_thuebao partition for ('||p_phanvung_id||') hdtb on hdtb.thuebao_id=ds.thuebao_id and hdtb.tthd_id <>7 
+                                join css.hd_khachhang partition for ('||p_phanvung_id||') hdkh on  hdkh.hdkh_id=hdtb.hdkh_id and hdkh.phanvung_id = '||p_phanvung_id||' 
+                                and hdkh.ngay_yc >= add_months(to_date('''||P_THANG||''',''yyyymm''),-2) --and kh.loaihd_id in (17,38,31,32)
+                                and hdkh.ngay_yc < add_months(to_date('''||P_THANG||''',''yyyymm''),2)
+                                join css.loai_hd lhd on hdkh.loaihd_id=lhd.loaihd_id
+                                where ghtt_thanhcong=0 --and hdkh.ma_gd=''HCM-TT/02944044''
+                                
+                                --and ds.thuebao_id=1243378
+                        )a --where rn1=1
+                        where tinhtrang_id_tb is not null
+                )where rn1=1 and rn2=1 and tinhtrang_tb = ''TB_DONHANG_DTH''
+        )
+        , tt_donhang as(
+           SELECT
+                hd.hdtb_id, p.phieutt_id, p.ht_tra_id, p.kenhthu_id, p.ngay_tt ngay_tt_thutien, p.thungan_tt_id
+                , sum(case when ct.khoanmuctt_id=3130 then (ct.tien+ct.vat) end ) tien_tamthu
+                , sum(case when ct.khoanmuctt_id=3421 then (ct.tien+ct.vat) end ) phi_ttn 
+                , p.trangthai, decode(p.trangthai,1,''Da thu tien'',0,''Chua thu tien'') tt_thanhtoan
+           from ghtt_dh_dth hd
+           join css.ct_phieutt partition for ('||p_phanvung_id||') ct on ct.hdtb_id= hd.hdtb_id --and hd.loaihd_id in (8,17,31,32)
+           join css.phieutt_hd partition for ('||p_phanvung_id||') p on p.phieutt_id= ct.phieutt_id  and p.ht_tra_id <> 6
+           group by hd.hdtb_id, p.phieutt_id, p.trangthai, decode(p.trangthai,1,''Da thu tien'',0,''Chua thu tien''), p.ht_tra_id, p.kenhthu_id, p.ngay_tt, p.thungan_tt_id
+        ) --select COUNT(*) from tt_donhang ; --where loaihd_id in (8,17,31,32);	
+        , hen_tt_donhang as (
+            select * from (
+                 select 
+                        a.*, h.ngay_hen ,dh.kq_duyet kq_duyet_hen_tt, dh.nguoiduyet_id, httra.ht_tra, kt.kenhthu kenh_thu
+                        , row_number() over(partition by a.hdtb_id order by dh.ngay_hen desc ) tt_ptt
+                 from tt_donhang a
+                 left join css.hen_phieutt partition for ('||p_phanvung_id||') h  on h.phieutt_id=a.phieutt_id --join 215968
+                 left join css.hentt_hdtb partition for ('||p_phanvung_id||') dh on dh.hdtb_id = a.hdtb_id and dh.ngay_hen=h.ngay_hen
+                 left join css.hinhthuc_tra httra on a.ht_tra_id=httra.ht_tra_id
+                 left join css.kenhthu kt on a.kenhthu_id=kt.kenhthu_id
+             ) where tt_ptt = 1
+        ) 
+        , ghtt_dh_tc as(
+                SELECT * FROM (
+                        SELECT
+                        ds.ghtt_thanhcong, hdtb.thuebao_id , hdkh.hdkh_id, hdtb.hdtb_id, hdkh.ma_gd, hdkh.loaihd_id, lhd.ma_loaihd
+                        , hdkh.ngay_yc, hdtb.kieuld_id, hdtb.tthd_id, nvl(hdtb.ngay_ht, hdtb.ngay_ins) ngay_ht, hdkh.nhanvien_id nhanvien_id_taodh
+                        , null tinhtrang_id_tb, null tinhtrang_tb , null rn1
+                        , row_number() over (partition by ds.thuebao_id order by nvl(hdkh.hdkh_id,0) desc, nvl(hdtb.hdtb_id,0) desc, hdkh.loaihd_id desc) rn2, ''hdtb_id'' loai
+                        FROM (SELECT ds.ghtt_thanhcong, ds.thuebao_id FROM  ghtt_kq ds where ghtt_thanhcong=1) ds                  
+                                join css.hd_thuebao partition for ('||p_phanvung_id||') hdtb on hdtb.thuebao_id=ds.thuebao_id and hdtb.phanvung_id='||p_phanvung_id||' and hdtb.tthd_id = 6 
+                                        and hdtb.kieuld_id in (SELECT kieuld_id FROM css.kieu_ld where loaihd_id in (1,8,31,32))
+                                        and nvl(ngay_ht,ngay_ins) < add_months(to_date('''||P_THANG||''',''yyyymm''),2)
+                                join css.hd_khachhang partition for ('||p_phanvung_id||') hdkh on  hdkh.hdkh_id=hdtb.hdkh_id and hdkh.phanvung_id = '||p_phanvung_id||' 
+                                join css.loai_hd lhd on hdkh.loaihd_id=lhd.loaihd_id
+                        where ghtt_thanhcong=1 
+                )where rn2=1
+        )
+        ';
+        v_sql_ins2:=
+        '        
+        ,nd_ipcc as (
+                select distinct decode(a.user_ipcc,null,0,1) nd_ipcc, b.nhanvien_id
+                from admin.nguoidung_ipcc a, admin.nguoidung b 
+                where a.nguoidung_id=b.nguoidung_id and b.phanvung_id='||p_phanvung_id||'
+        )--SELECT * FROM nd_ipcc;
+        ,ipcc as (
+                SELECT ip.*  
+                FROM  dhsx.ghtt_ipcc PARTITION FOR('||p_phanvung_id||') ip  
+                where phanvung_id='||p_phanvung_id||' and ky_cuoc between to_char(add_months(to_date('''||P_THANG||''',''yyyymm''),-3),''yyyymmdd'') and to_char(add_months(to_date('''||P_THANG||''',''yyyymm''),1),''yyyymmdd'') 
+                and ngay_ktdc >= to_date('''||P_THANG||''',''yyyymm'') and ngay_ktdc < last_day(to_date('''||P_THANG||''',''yyyymm''))+1-1/86400
+        )
+        ,LS_IPCC AS(
+        
+                SELECT a.*
+                FROM (
+                        SELECT 
+                                ip.ngay_tao
+                                , NVL(IP.OB_ID,OB.OB_ID) OB_ID, IP.THUEBAO_ID, ip.trangthai_ob
+                                , max(decode(trangthai_ob, ''SUCCESS'', ''thanhcong'', null, ''chua_cham'', ''khong_thanhcong''))  over(partition by IP.thuebao_id)  ketqua_ipcc
+                                , LS.lsob_id
+                                , ls.baohong_id
+                                , LS.kq_ob
+                                , ob.nhanvien_id nhanvien_id_ob
+                                ----ob
+                                , row_number() over(partition by NVL(IP.OB_ID,OB.OB_ID), ls.thuebao_id order by ls.lsob_id desc) rn
+                                , FIRST_VALUE(ls.kq_ob) OVER (PARTITION BY NVL(IP.OB_ID,OB.OB_ID), ls.thuebao_id ORDER BY ls.lsob_id  ASC) AS kq_ob_dautien
+                                , FIRST_VALUE(kq.ketqua_ob) OVER (PARTITION BY NVL(IP.OB_ID,OB.OB_ID), ls.thuebao_id ORDER BY ls.lsob_id  ASC) AS ketqua_ob_dautien
+                                , LAST_VALUE(ls.kq_ob) OVER (PARTITION BY NVL(IP.OB_ID,OB.OB_ID), ls.thuebao_id ORDER BY ls.lsob_id  ASC ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS kq_ob_saucung
+                                , LAST_VALUE(kq.ketqua_ob) OVER (PARTITION BY NVL(IP.OB_ID,OB.OB_ID), ls.thuebao_id ORDER BY ls.lsob_id  ASC ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS ketqua_ob_saucung
+                                ----baohong
+                                , row_number() over(partition by ls.baohong_id, NVL(IP.OB_ID,OB.OB_ID), ls.thuebao_id order by ls.lsob_id desc) rn_bh
+                                , FIRST_VALUE(ls.kq_ob) OVER (PARTITION BY ls.baohong_id, NVL(IP.OB_ID,OB.OB_ID), ls.thuebao_id ORDER BY ls.lsob_id  ASC) AS kq_ob_dautien_bh
+                                , FIRST_VALUE(kq.ketqua_ob) OVER (PARTITION BY ls.baohong_id, NVL(IP.OB_ID,OB.OB_ID), ls.thuebao_id ORDER BY ls.lsob_id  ASC) AS ketqua_ob_dautien_bh
+                                , LAST_VALUE(ls.kq_ob) OVER (PARTITION BY ls.baohong_id, NVL(IP.OB_ID,OB.OB_ID), ls.thuebao_id ORDER BY ls.lsob_id  ASC ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS kq_ob_saucung_bh
+                                , LAST_VALUE(kq.ketqua_ob) OVER (PARTITION BY ls.baohong_id, NVL(IP.OB_ID,OB.OB_ID), ls.thuebao_id ORDER BY ls.lsob_id  ASC ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS ketqua_ob_saucung_bh
+                                --, ls.ghi_chu, ls.ngay_cn
+                                -- Đơn hàng theo ob, để xét tồn
+                                , hdkh.HDKH_ID, hdkh.ma_gd, hdkh.loaihd_id, hdkh.ngay_yc, hdkh.nhanvien_id nhanvien_id_taodh, hdtb.tthd_id
+                        FROM ipcc ip 
+                                left join css.ghtt_ob PARTITION FOR('||p_phanvung_id||') ob on ip.ob_id=ob.ob_id and ip.thuebao_id=ob.thuebao_id and ob.phanvung_id='||p_phanvung_id||'
+                                left join CSS.LS_GHTT_OB PARTITION FOR('||p_phanvung_id||') ls on ob.ob_id=ls.ob_id and ob.thuebao_id=ls.thuebao_id
+                                left join css.ghtt_ketqua kq on ls.kq_ob=kq.kqob_id
+                                left join css.hd_khachhang PARTITION FOR('||p_phanvung_id||') hdkh on ob.hdkh_id=hdkh.hdkh_id and hdkh.phanvung_id='||p_phanvung_id||'
+                                                                                                    
+                                left join css.hd_thuebao PARTITION FOR('||p_phanvung_id||') hdtb on hdkh.hdkh_id=hdtb.hdkh_id and hdtb.thuebao_id=IP.THUEBAO_ID and hdtb.phanvung_id='||p_phanvung_id||'
+                        
+        
+                )a 
+                WHERE RN=1 --lấy tất cả các phiếu ob, baohong theo lsob cuối cùng
+        
+        )
+        ,LS_IPCC_bh as (
+                SELECT a.* 
+                        ,
+                        CASE WHEN OB_ID IS NOT NULL AND (nvl(ttph_id,0)=4 OR NVL(TTHD_ID,0)=6) THEN 0 ELSE 1 END TON_OB
+                        ,
+                        case when baohong_id is not null and nvl(ttph_id,0)=4 then 0 else 1 end ton_bh
+                FROM (
+                        SELECT ip.*
+                        , o.tinhtrang_id, o.luonggiao_ttvt
+                        , o.trangthai_bh, o.trangthai_ph, o.ttph_id, o.ngay_bh, o.nguoi_bh, o.chitieu_tg
+                        , o.gio_conlai, o.nhanvien_th_id, o.ngayhen_bh_tu, o.ngayhen_bh_den, o.ghichu_hong, o.ghichu_xl
+        
+                        FROM 
+                        LS_IPCC ip
+                        left join (
+                                --SELECT  /*+ PARALLEL(ip 4)) */
+                                SELECT
+                                        row_number() over (partition by o.thuebao_id order by o.thuebao_id, nvl(g.phieu_id,0) desc, pnv.ngaygiao desc) rn_phieubh  
+                                        ,o.baohong_id, t.tinhtrang_id, decode(t.tinhtrang_id,1999,''CSKH luồng GHTT'',2999,''Báo hỏng CSKH trả trước'') luonggiao_ttvt
+                                        , t2.trangthai_bh, tp.trangthai_ph, g.ttph_id, o.ngay_bh, o.nguoi_bh, o.chitieu_tg
+                                        , case when o.thoigian_ck is not null then  round(sysdate-o.thoigian_ck  ,1) end gio_conlai
+                                        , g.nhanvien_th_id, o.hensuatu ngayhen_bh_tu, o.hensuaden ngayhen_bh_den, o.ghichu_hong, o.ghichu_xl
+                                FROM LS_IPCC ip 
+                                join  baohong.baohong PARTITION FOR('||p_phanvung_id||') o on ip.baohong_id=o.baohong_id and ip.baohong_id is not null and o.phanvung_id='||p_phanvung_id||'
+                                left join baohong.tinhtrang_bh partition for ('||p_phanvung_id||') t on t.baohong_id = o.baohong_id 
+                                left join baohong.giaophieu partition for ('||p_phanvung_id||') g on g.baohong_id=o.baohong_id 
+                                left join baohong.giaophieu_nv partition for ('||p_phanvung_id||') pnv on  pnv.phieu_id=g.phieu_id and pnv.nhiemvu is not null   
+                                left join baohong.trangthai_bh t2 on t2.ttbh_id=o.ttbh_id
+                                left join css.trangthai_ph tp on tp.ttph_id=g.ttph_id  
+                                where exists  ( select 1
+                                                   from css.huonggiao_ldv  partition for ('||p_phanvung_id||') ldv, css.huonggiao  partition for ('||p_phanvung_id||')  hg
+                                                   where ldv.huonggiao_id = hg.huonggiao_id and ldv.loaidv_dich_id = 5  and hg.huonggiao_id=g.huonggiao_id
+                                                  ) 
+                        )o on ip.baohong_id=o.baohong_id and rn_phieubh=1
+                )a
+        
+        )
+        ,tk_chitiet as(
+        
+                SELECT 
+                ds.*
+                , nvkv.nhanvien_id_kt, nvkv.ma_nv_kt, nvkv.ten_nv_kt, nvkv.nhanvien_id_kd, nvkv.ma_nv_kd, nvkv.ten_nv_kd
+                , dh.hdkh_id, dh.hdtb_id, dh.ma_gd, dh.loaihd_id, dh.ma_loaihd, dh.ngay_yc, dh.kieuld_id, dh.tthd_id, dh.ngay_ht, dh.nhanvien_id_taodh, nd1.nd_ipcc
+                , HEN.phieutt_id, hen.ht_tra_id, hen.ht_tra, hen.kenhthu_id, hen.kenh_thu,  hen.trangthai, hen.tt_thanhtoan, hen.ngay_hen, hen.kq_duyet_hen_tt, hen.nguoiduyet_id
+                , case when dh.hdtb_id is not null and ((trunc(sysdate)-trunc(dh.ngay_yc) > 5 and nvl(kq_duyet_hen_tt,2) = 2 /*chua duyet*/) or kq_duyet_hen_tt = 0 /*khong dong y*/) then ngay_ktdc else hen.ngay_hen end ngayhen_tt_cn
+                 -- IPCC                            
+                , ip.ngay_tao ngay_tao_ipcc, ip.thuebao_id thuebao_id_ipcc, ip.ob_id ob_id_ipcc, ip.nhanvien_id_ob, nd2.nd_ipcc nd_ipcc_ob
+                , ip.trangthai_ob trangthai_ob_ipcc, ip.ketqua_ipcc 
+                --, ip.hdkh_id hdkh_id_ipcc
+                , ip.baohong_id baohong_id_ipcc, ip.kq_ob_dautien kq_ob_dautien_ipcc, ip.ketqua_ob_dautien ketqua_ob_dautien_ipcc
+                , ip.kq_ob_saucung kq_ob_saucung_ipcc, ip.ketqua_ob_saucung ketqua_ob_saucung_ipcc
+                , ip.kq_ob_dautien_bh kq_ob_dautien_bh_ipcc, ip.ketqua_ob_dautien_bh ketqua_ob_dautien_bh_ipcc
+                , ip.kq_ob_saucung_bh kq_ob_saucung_bh_ipcc, ip.ketqua_ob_saucung_bh ketqua_ob_saucung_bh_ipcc
+                , ip.ton_bh ton_bh_ipcc, ip.ton_ob ton_ob_ipcc
+                --báo hỏng
+                , ip.tinhtrang_id, luonggiao_ttvt, ip.trangthai_bh, ip.trangthai_ph, ip.ttph_id, ip.ngay_bh, ip.nguoi_bh
+                , ip.chitieu_tg, ip.gio_conlai, ip.nhanvien_th_id, ip.ngayhen_bh_tu, ip.ngayhen_bh_den, ip.ghichu_hong, ip.ghichu_xl
+                --đơn hàng của IPCC
+                , ip.hdkh_id hdkh_id_ipcc, ip.ma_gd ma_gd_ipcc, ip.loaihd_id loaihd_id_ipcc
+                , ip.tthd_id tthd_id_ipcc, ip.ngay_yc ngay_tao_dh_ipcc, ip.nhanvien_id_taodh nhanvien_id_taodh_ipcc, nd1.nd_ipcc nd_ipcc_taodh
+               -- SELECT 1
+                FROM ghtt_kq ds
+                left join 
+                        (
+                                SELECT * FROM ghtt_dh_tc
+                                union all
+                                SELECT * FROM ghtt_dh_dth
+                        ) dh on ds.ghtt_thanhcong=dh.ghtt_thanhcong and ds.thuebao_id=dh.thuebao_id
+                left join hen_tt_donhang hen ON dh.hdtb_id=hen.hdtb_ID
+                left join LS_IPCC_bh ip on ds.thuebao_id=ip.thuebao_id
+                left join nd_ipcc nd1 on nd1.nhanvien_id=dh.nhanvien_id_taodh
+                left join nd_ipcc nd2 on nd2.nhanvien_id=ip.nhanvien_id_ob
+                left join nd_ipcc nd3 on nd3.nhanvien_id=ip.nhanvien_id_taodh
+                left join nv_khuvuc nvkv on ds.khuvuc_id=nvkv.khuvuc_id
+        )
+        ,baocao_chitiet_ as(
+                SELECT   a.*
+                        --IPCC --> checked ok!
+                        , case when thuebao_id is not null and not (nvl(ghtt_thanhcong,0)=1 or thuebao_id_ipcc is null) then thuebao_id end tb_chuavao_ipcc
+                        , case when ketqua_ipcc = ''thanhcong'' then thuebao_id_ipcc end tb_ipcc_thanhcong
+                        , case when ketqua_ipcc = ''khong_thanhcong'' then thuebao_id_ipcc end tb_ipcc_khong_thanhcong
+                        , case when ketqua_ipcc = ''chua_cham'' then thuebao_id_ipcc end tb_ipcc_chua_cham
+        
+                        --ghtt thành công --> checked ok!
+                        ,  case when nvl(ghtt_thanhcong,0)=1 then thuebao_id end tb_thanhcong
+        
+                        ,  case when (ketqua_ipcc = ''thanhcong'' or ketqua_ipcc = ''khong_thanhcong'') and  nvl(ghtt_thanhcong,0)=1 and nvl(nd_ipcc,0)=1 and nhanvien_id_taodh is not null then thuebao_id end tb_thanhcong_ob
+                        ,  case when thuebao_id_ipcc is not null and nvl(ghtt_thanhcong,0)=1 and nvl(nd_ipcc,0)=0 and nhanvien_id_taodh is not null then thuebao_id end tb_thanhcong_offline
+                        ,  case when nvl(ghtt_thanhcong,0)=1 and not(
+                                                                            nvl(ghtt_thanhcong,0)=1 and (ketqua_ipcc = ''thanhcong'' or ketqua_ipcc = ''khong_thanhcong'') and (nvl(nd_ipcc,0)=1 and nhanvien_id_taodh is not null)
+                                                                            or 
+                                                                            nvl(ghtt_thanhcong,0)=1 and thuebao_id_ipcc is not null and (nvl(nd_ipcc,0)=0 and nhanvien_id_taodh is not null)
+                                                                            )
+                                                                            then thuebao_id end tb_thanhcong_conlai
+        
+                        --ghtt chưa thành công --> checked ok!
+        
+                        ,(case when nvl(ghtt_thanhcong,0)<>1 then 1 else 0 end) ob_ipcc
+                        ,(case when nvl(ghtt_thanhcong,0)<>1 and ketqua_ipcc = ''thanhcong'' and ob_id_ipcc is not null and ketqua_ipcc = ''thanhcong'' and nvl(kq_ob_saucung_ipcc,0)=12 then 1 else 0 end) ts_khong_tamthu
+                        ,(case when nvl(ghtt_thanhcong,0)<>1 and ketqua_ipcc = ''thanhcong'' and ob_id_ipcc is not null and ketqua_ipcc = ''thanhcong'' and nvl(kq_ob_saucung_ipcc,0)=4 then 1 else 0 end) ts_co_tamthu
+                        ,(case when nvl(ghtt_thanhcong,0)<>1 and ketqua_ipcc = ''thanhcong'' and ob_id_ipcc is not null and ketqua_ipcc = ''thanhcong'' and nvl(kq_ob_saucung_ipcc,0)=5 then 1 else 0 end) tamngung
+        
+                        --ghtt chưa thành công, có đơn hàng --> checked ok!
+        
+                        ,(  
+                            case when nvl(ghtt_thanhcong,0)<>1 
+                                and hdkh_id = hdkh_id_ipcc and hdkh_id is not null
+                                and nvl(nd_ipcc,0)=1 
+                                and tthd_id <> 6 
+                                and tt_thanhtoan=''Chua thu tien''
+                                and ht_tra_id<>1
+                                and trunc(nvl(ngayhen_tt_cn,sysdate)) <= trunc(ngay_ktdc) 
+                                and trunc(nvl(ngayhen_tt_cn,sysdate)) >= trunc(sysdate) 
+                                then 1 else 0 
+                            end
+                        ) chuaden_hen_tt
+                        ,(
+                            case when nvl(ghtt_thanhcong,0)<>1 
+                                and hdkh_id = hdkh_id_ipcc and hdkh_id is not null  --đk: có đơn hàng
+                                and nvl(nd_ipcc,0)=1 
+                                and tthd_id <> 6 
+                                and tt_thanhtoan=''Chua thu tien''
+                                and ht_tra_id<>1
+                                and trunc(nvl(ngayhen_tt_cn,sysdate)) <= trunc(ngay_ktdc) 
+                                and trunc(nvl(ngayhen_tt_cn,sysdate)) < trunc(sysdate) 
+                                and trunc(nvl(ngayhen_tt_cn,sysdate)) - trunc(sysdate) <= 3
+                                then 1 else 0 
+                            end
+                        ) qua_hen_tt_3_ngay
+                        ,( 
+                            case when nvl(ghtt_thanhcong,0)<>1 
+                                and hdkh_id = hdkh_id_ipcc and hdkh_id is not null
+                                and nvl(nd_ipcc,0)=1 
+                                and tthd_id <> 6 
+                                and tt_thanhtoan=''Chua thu tien''
+                                and ht_tra_id<>1
+                                and trunc(nvl(ngayhen_tt_cn,sysdate)) <= trunc(ngay_ktdc) 
+                                and trunc(nvl(ngayhen_tt_cn,sysdate)) < trunc(sysdate) 
+                                and trunc(nvl(ngayhen_tt_cn,sysdate)) - trunc(sysdate) > 3 
+                                then 1 else 0 
+                           end 
+                        )qua_hen_tt_hon_3_ngay
+                        ,( 
+                            case when nvl(ghtt_thanhcong,0)<>1 
+                                and hdkh_id = hdkh_id_ipcc and hdkh_id is not null
+                                and nvl(nd_ipcc,0)=1 
+                                and tthd_id <> 6 
+                                and tt_thanhtoan=''Chua thu tien''
+                                and ht_tra_id<>1
+                                and trunc(nvl(ngayhen_tt_cn,sysdate)) > trunc(ngay_ktdc) AND kq_duyet_hen_tt = 1  
+                                then 1 else 0 
+                            end 
+                        )hoan_hen_tt_DONGY_DUYET
+                        -- Thông tin trên IPCC
+                        -- gia hạn chưa thành công, tiếp nhận đơn hàng -->checked ok!
+                        ,(case when nvl(ghtt_thanhcong,0)<>1 and kq_ob_dautien_ipcc=10 then 1 else 0 end) tiepnhan_yeucau
+                        ,(case when nvl(ghtt_thanhcong,0)<>1 and kq_ob_dautien_ipcc=10 and nvl(loaihd_id_ipcc,0)=38 and nvl(nd_ipcc_ob,0)=1 then 1 else 0 end) tiepnhan_yeucau_thaydoi_thongtin
+                        ,(case when nvl(ghtt_thanhcong,0)<>1 and kq_ob_dautien_ipcc=10 and nvl(loaihd_id_ipcc,0)=38 and nvl(nd_ipcc_ob,0)=1 and ton_ob_ipcc=1 then 1 else 0 end) tiepnhan_yeucau_thaydoi_thongtin_ton
+                        ,(case when nvl(ghtt_thanhcong,0)<>1 and kq_ob_dautien_ipcc=10 and nvl(loaihd_id_ipcc,0)=3 and nvl(nd_ipcc_ob,0)=1 then 1 else 0 end) tiepnhan_yeucau_dichchuyen
+                        ,(case when nvl(ghtt_thanhcong,0)<>1 and kq_ob_dautien_ipcc=10 and nvl(loaihd_id_ipcc,0)=3 and nvl(nd_ipcc_ob,0)=1 and ton_ob_ipcc=1 then 1 else 0 end) tiepnhan_yeucau_dichchuyen_ton
+                        ,(case when nvl(ghtt_thanhcong,0)<>1 and kq_ob_dautien_ipcc=10 and not (nvl(loaihd_id_ipcc,0) in (3,38) and nvl(nd_ipcc_ob,0)=1) then 1 else 0 end) tiepnhan_yeucau_khac
+                        ,(case when nvl(ghtt_thanhcong,0)<>1 and kq_ob_dautien_ipcc=10 and not (nvl(loaihd_id_ipcc,0) in (3,38) and nvl(nd_ipcc_ob,0)=1) and ton_ob_ipcc=1 then 1 else 0 end) tiepnhan_yeucau_khac_ton
+        
+                        -- gia hạn chưa thành công, thay đổi tốc độ --> checked ok!
+                        ,(case when nvl(ghtt_thanhcong,0)<>1 and kq_ob_dautien_ipcc=2 and nvl(nd_ipcc_ob,0)=1 then 1 else 0 end) thaydoi_tocdo
+                        ,(case when nvl(ghtt_thanhcong,0)<>1 and kq_ob_dautien_ipcc=2 and nvl(nd_ipcc_ob,0)=1 and ton_ob_ipcc=1  then 1 else 0 end) thaydoi_tocdo_ton
+        
+                        -- gia hạn chưa thành công, khiếu nại --> checked ok!
+                        ,(case when nvl(ghtt_thanhcong,0)<>1 and kq_ob_dautien_ipcc=7 and nvl(nd_ipcc_ob,0)=1 then 1 else 0 end) khieunai
+                        ,(case when nvl(ghtt_thanhcong,0)<>1 and kq_ob_dautien_ipcc=7 and nvl(nd_ipcc_ob,0)=1 and ton_ob_ipcc=1  then 1 else 0 end) khieunai_ton
+        
+                        -- gia hạn chưa thành công, hẹn gọi lại + không nghe máy --> checked ok!
+                        ,(case when nvl(ghtt_thanhcong,0)<>1 and kq_ob_dautien_ipcc=9 and nvl(nd_ipcc_ob,0)=1 then 1 else 0 end) hen_goilai
+                        ,(case when nvl(ghtt_thanhcong,0)<>1 and kq_ob_dautien_ipcc=27 and nvl(nd_ipcc_ob,0)=1 and baohong_id_ipcc is null then 1 else 0 end) khong_nghemay
+        
+                        -- gia hạn chưa thành công, đã giao phiếu offline (TTVT) --> checked ok!
+                        --2999 ''Báo hỏng CSKH trả trước'' --> checked ok!
+                        ,(case when nvl(ghtt_thanhcong,0)<>1 and luonggiao_ttvt=''Báo hỏng CSKH trả trước'' and kq_ob_dautien_bh_ipcc=9 then 1 else 0 end) khl
+                        ,(case when nvl(ghtt_thanhcong,0)<>1 and luonggiao_ttvt=''Báo hỏng CSKH trả trước'' and hdkh_id = hdkh_id_ipcc and hdkh_id is not null and kq_ob_dautien_bh_ipcc=9 and nvl(nd_ipcc_ob,0)=1 then 1 else 0 end) khl_co_donhang
+                        ,(case when nvl(ghtt_thanhcong,0)<>1 and luonggiao_ttvt=''Báo hỏng CSKH trả trước'' and hdkh_id = hdkh_id_ipcc and hdkh_id is not null and kq_ob_dautien_bh_ipcc=9 and nvl(nd_ipcc_ob,0)=1 and ton_bh_ipcc=1 then 1 else 0 end) khl_co_donhang_ton
+                        ,(case when nvl(ghtt_thanhcong,0)<>1 and luonggiao_ttvt=''Báo hỏng CSKH trả trước'' and nvl(hdkh_id,0) <> nvl(hdkh_id_ipcc,1) and kq_ob_dautien_bh_ipcc=9 and nvl(nd_ipcc_ob,0)=1 then 1 else 0 end) khl_khong_donhang
+                        ,(case when nvl(ghtt_thanhcong,0)<>1 and luonggiao_ttvt=''Báo hỏng CSKH trả trước'' and nvl(hdkh_id,0) <> nvl(hdkh_id_ipcc,1) and kq_ob_dautien_bh_ipcc=9 and nvl(nd_ipcc_ob,0)=1 and ton_bh_ipcc=1 then 1 else 0 end) khl_khong_donhang_ton
+                        --1999 CSKH luồng GHTT --> checked ok!
+                        ,(case when nvl(ghtt_thanhcong,0)<>1 and luonggiao_ttvt=''CSKH luồng GHTT'' and nvl(kq_ob_dautien_bh_ipcc,0)=13 then 1 else 0 end) khong_dung_chu_thuebao
+                        ,(case when nvl(ghtt_thanhcong,0)<>1 and luonggiao_ttvt=''CSKH luồng GHTT'' and nvl(kq_ob_dautien_bh_ipcc,0)=13 and ton_bh_ipcc=1 then 1 else 0 end) khong_dung_chu_thuebao_ton
+                        ,(case when nvl(ghtt_thanhcong,0)<>1 and luonggiao_ttvt=''CSKH luồng GHTT'' and nvl(kq_ob_dautien_bh_ipcc,0)=27 then 1 else 0 end) khong_nghemay_offline
+                        ,(case when nvl(ghtt_thanhcong,0)<>1 and luonggiao_ttvt=''CSKH luồng GHTT'' and nvl(kq_ob_dautien_bh_ipcc,0)=27 and ton_bh_ipcc=1 then 1 else 0 end) khong_nghemay_offline_ton
+                        ,(case when nvl(ghtt_thanhcong,0)<>1 and luonggiao_ttvt=''CSKH luồng GHTT'' and nvl(kq_ob_dautien_bh_ipcc,0)=8 then 1 else 0 end) thanhly
+                        ,(case when nvl(ghtt_thanhcong,0)<>1 and luonggiao_ttvt=''CSKH luồng GHTT'' and nvl(kq_ob_dautien_bh_ipcc,0)=8 and ton_bh_ipcc=1 then 1 else 0 end) thanhly_ton
+                FROM tk_chitiet a
+        )
+
+        SELECT '||p_phanvung_id||' PHANVUNG_ID, 
+                (
+                        SELECT TENTAT
+                        FROM CSS.TINH
+                        WHERE PHANVUNG_ID = '||p_phanvung_id||'
+                ) MATINH, '||p_stt||' STT, '''||p_kpi_name||''' KPI_NAME,  '||p_thang||' THANG,  to_date('''||p_ngay||''',''yyyymmdd'') NGAY, SYSDATE THOIGIAN_CHOT,
+                (count(distinct case when TB_THANHCONG_OB is not null and trunc(ngay_dk_sau)=trunc(to_date('''||p_ngay||''',''yyyymmdd'')) then TB_THANHCONG_OB end)
+                +count(distinct case when TB_THANHCONG_OFFLINE is not null and trunc(ngay_dk_sau)=trunc(to_date('''||p_ngay||''',''yyyymmdd'')) then TB_THANHCONG_OFFLINE end)
+                +count(distinct case when TB_THANHCONG_CONLAI is not null and trunc(ngay_dk_sau)=trunc(to_date('''||p_ngay||''',''yyyymmdd'')) then TB_THANHCONG_CONLAI end))
+                DL_NGAY, 
+                (count(distinct case when TB_THANHCONG_OB is not null and trunc(ngay_dk_sau) between trunc(to_date('''||p_ngay||''',''yyyymmdd''),''mm'') and trunc(to_date('''||p_ngay||''',''yyyymmdd''))+1-1/86400 then TB_THANHCONG_OB end)
+                +count(distinct case when TB_THANHCONG_OFFLINE is not null and trunc(ngay_dk_sau) between trunc(to_date('''||p_ngay||''',''yyyymmdd''),''mm'') and trunc(to_date('''||p_ngay||''',''yyyymmdd''))+1-1/86400 then TB_THANHCONG_OFFLINE end)
+                +count(distinct case when TB_THANHCONG_CONLAI is not null and trunc(ngay_dk_sau) between trunc(to_date('''||p_ngay||''',''yyyymmdd''),''mm'') and trunc(to_date('''||p_ngay||''',''yyyymmdd''))+1-1/86400 then TB_THANHCONG_CONLAI end))
+                DL_THANG,
+                0 DL_NAM, NULL THANG_PSC, NULL THANG_THU, NULL GHICHU,
+                NULL KHDN, NULL DL_NAM_TRUOC, 1 LOAI_DL,
+                NHANVIEN_ID_KT NHANVIEN_ID, ma_nv_kt MA_NV, TEN_NV_KT TEN_NV, 51 LOAINV_ID, 
+                3 LOAIDV_ID_C2, DONVI_ID DONVI_ID_C2, ma_dv MA_DV_C2, TEN_DV TEN_DV_C2,
+                5 LOAIDV_ID_C3, DOIVT_ID DONVI_ID_C3, ma_doivt MA_DV_C3, TEN_DOIVT TEN_DV_C3, 1 SUDUNG
+        FROM baocao_chitiet_ a
+        group by donvi_id, ma_dv, ten_dv, doivt_id, ma_doivt, ten_doivt, nhanvien_id_kt, ma_nv_kt, ten_nv_kt
+        
+        union all
+        
+        SELECT '||p_phanvung_id||' PHANVUNG_ID, 
+                (
+                        SELECT TENTAT
+                        FROM CSS.TINH
+                        WHERE PHANVUNG_ID = '||p_phanvung_id||'
+                ) MATINH, '||p_stt||' STT, '''||p_kpi_name||''' KPI_NAME,  '||p_thang||' THANG,  to_date('''||p_ngay||''',''yyyymmdd'') NGAY, SYSDATE THOIGIAN_CHOT,
+                (count(distinct case when TB_THANHCONG_OB is not null and trunc(ngay_dk_sau)=trunc(to_date('''||p_ngay||''',''yyyymmdd'')) then TB_THANHCONG_OB end)
+                +count(distinct case when TB_THANHCONG_OFFLINE is not null and trunc(ngay_dk_sau)=trunc(to_date('''||p_ngay||''',''yyyymmdd'')) then TB_THANHCONG_OFFLINE end)
+                +count(distinct case when TB_THANHCONG_CONLAI is not null and trunc(ngay_dk_sau)=trunc(to_date('''||p_ngay||''',''yyyymmdd'')) then TB_THANHCONG_CONLAI end))
+                DL_NGAY, 
+                (count(distinct case when TB_THANHCONG_OB is not null and trunc(ngay_dk_sau) between trunc(to_date('''||p_ngay||''',''yyyymmdd''),''mm'') and trunc(to_date('''||p_ngay||''',''yyyymmdd''))+1-1/86400 then TB_THANHCONG_OB end)
+                +count(distinct case when TB_THANHCONG_OFFLINE is not null and trunc(ngay_dk_sau) between trunc(to_date('''||p_ngay||''',''yyyymmdd''),''mm'') and trunc(to_date('''||p_ngay||''',''yyyymmdd''))+1-1/86400 then TB_THANHCONG_OFFLINE end)
+                +count(distinct case when TB_THANHCONG_CONLAI is not null and trunc(ngay_dk_sau) between trunc(to_date('''||p_ngay||''',''yyyymmdd''),''mm'') and trunc(to_date('''||p_ngay||''',''yyyymmdd''))+1-1/86400 then TB_THANHCONG_CONLAI end))
+                DL_THANG,
+                0 DL_NAM, NULL THANG_PSC, NULL THANG_THU, NULL GHICHU,
+                NULL KHDN, NULL DL_NAM_TRUOC, 1 LOAI_DL,
+                NHANVIEN_ID_Kd NHANVIEN_ID, ma_nv_kd MA_NV, TEN_NV_Kd TEN_NV, 51 LOAINV_ID, 
+                46 LOAIDV_ID_C2, pbh_id DONVI_ID_C2, ma_pbh MA_DV_C2, ten_pbh TEN_DV_C2,
+                null LOAIDV_ID_C3, null DONVI_ID_C3, null MA_DV_C3, null TEN_DV_C3, 1 SUDUNG
+        FROM baocao_chitiet_ a
+        group by pbh_id, ma_pbh, ten_pbh, nhanvien_id_kd, ma_nv_kd, ten_nv_kd
+        '
+        ;
+
+        dbms_output.enable(1000000);
+        DBMS_OUTPUT.PUT_LINE(v_sql_ins);
+        DBMS_OUTPUT.PUT_LINE(v_sql_ins2);
+        BEGIN
+            EXECUTE IMMEDIATE v_sql_del;
+            rows_deleted := SQL%ROWCOUNT; -- Lấy số dòng được delete thành công
+            EXECUTE IMMEDIATE v_sql_ins||v_sql_ins2;
+            rows_inserted := SQL%ROWCOUNT; -- Lấy số dòng được insert thành công
+            
+            COMMIT; -- Commit giao dịch nếu không có lỗi
+            DBMS_OUTPUT.PUT_LINE('Rows deleted: ' || rows_deleted);
+            DBMS_OUTPUT.PUT_LINE('Rows inserted: ' || rows_inserted);
+            
+        EXCEPTION
+            WHEN OTHERS THEN
+                ROLLBACK; -- Rollback giao dịch nếu có lỗi xảy ra
+                error_message := SQLERRM; -- Lấy mã lỗi và thông báo lỗi
+                DBMS_OUTPUT.PUT_LINE('Error: ' || error_message);
+        END;
+        end_time := SYSTIMESTAMP; -- Lấy thời điểm kết thúc
+        exec_time := end_time - start_time; -- Tính toán thời gian thực thi
+        DBMS_OUTPUT.PUT_LINE('Execution time: ' || exec_time);
+        end proc_SL_BRTT_GH_COE_namlbh;
