@@ -1,0 +1,60 @@
+﻿# 🧾 Bỏ qua thư mục tài liệu lớn
+Tài liệu/
+Tai lieu/
+
+# 🚫 Bỏ qua các file tạm, file Word backup
+~$*
+*.tmp
+*.bak
+*.swp
+
+# 🧩 Bỏ qua các file media nặng
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.wav
+*.flac
+
+# 📄 Bỏ qua file văn bản nặng không cần version control
+*.doc
+*.docx
+*.pdf
+*.xls
+*.xlsx
+*.ppt
+*.pptx
+
+# 🗃️ Bỏ cache, build logs, IDE
+*.log
+*.cache
+*.class
+*.dll
+*.exe
+*.pdb
+
+# 🧠 Bỏ IDE fol
+
+
+
+
+
+
+.vscode/
+.idea/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# 🚀 Node / Web
+node_modules/
+dist/
+build/
+.env
+.env.*
+
+# 🔒 System files
+Thumbs.db
+Desktop.ini
+.DS_Store
